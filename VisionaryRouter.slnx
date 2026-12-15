@@ -7,6 +7,8 @@
     <Project Path="src/VisionaryRouter.Simulator/VisionaryRouter.Simulator.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/VisionaryRouter.DesktopChecks/VisionaryRouter.DesktopChecks.csproj" />
+    <Project Path="tests/VisionaryRouter.DesktopPreview/VisionaryRouter.DesktopPreview.csproj" />
     <Project Path="tests/VisionaryRouter.Tests/VisionaryRouter.Tests.csproj" />
   </Folder>
 </Solution>

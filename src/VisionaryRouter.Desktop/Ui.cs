@@ -1,0 +1,382 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Shapes;
+
+namespace VisionaryRouter.Desktop;
+
+/// <summary>
+/// Shared look for every window: the theme, small element factories and the themed dialogs.
+/// Colours live in Theme.xaml; nothing here hard-codes one except the source palette, which
+/// matches the browser UI so a source keeps its colour everywhere.
+/// </summary>
+static class Ui
+{
+    static readonly string[] SourcePalette =
+        ["#3B9DFF", "#F2A63C", "#B06CF0", "#2FD4B8", "#F2708F", "#A8D84A", "#8B93FF", "#FF8A5C"];
+
+    /// <summary>Set by the offline preview so a dialog is captured instead of shown modally.</summary>
+    internal static Action<Window>? DialogHook;
+
+    /// <summary>Loads the theme once. Works with or without an Application already running.</summary>
+    public static void EnsureTheme()
+    {
+        var app = Application.Current ?? new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        if (app.Resources.Contains("Bg")) return;
+        app.Resources.MergedDictionaries.Add((ResourceDictionary)Application.LoadComponent(
+            new Uri("/VisionaryRouter.Desktop;component/Theme.xaml", UriKind.Relative)));
+    }
+
+    // Field initialisers build text before any window constructor runs, so these load the theme on first use.
+    public static Brush B(string key) { EnsureTheme(); return (Brush)Application.Current.FindResource(key); }
+    public static Style S(string key) { EnsureTheme(); return (Style)Application.Current.FindResource(key); }
+    public static Brush Hex(string value) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(value));
+
+    /// <summary>The colour slot an encoder owns; grey when a destination follows nothing we know.</summary>
+    public static Brush SourceColour(int? index) =>
+        index is null ? Hex("#6B7684") : Hex(SourcePalette[(int)(index.Value % SourcePalette.Length + SourcePalette.Length) % SourcePalette.Length]);
+
+    public static string Plural(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+
+    /// <summary>Applies the window-level look, including a dark title bar on Windows 10/11.</summary>
+    public static void Prepare(Window window)
+    {
+        EnsureTheme();
+        window.Background = B("Bg");
+        window.Foreground = B("Text");
+        window.FontFamily = (FontFamily)Application.Current.FindResource("UiFont");
+        window.UseLayoutRounding = true;
+        TextOptions.SetTextFormattingMode(window, TextFormattingMode.Display);
+        window.SourceInitialized += (_, _) =>
+        {
+            int dark = 1;
+            try { DwmSetWindowAttribute(new WindowInteropHelper(window).Handle, 20, ref dark, sizeof(int)); }
+            catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { }
+        };
+    }
+
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+    public static TextBlock Text(string text, double size = 13, string brush = "Text", bool bold = false) => new()
+    {
+        Text = text, FontSize = size, Foreground = B(brush), TextWrapping = TextWrapping.Wrap,
+        FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal
+    };
+
+    public static TextBlock Muted(string text, double size = 12) => Text(text, size, "Muted");
+
+    public static Button Button(string text, Action click, string? style = null)
+    {
+        var button = new Button { Content = text };
+        if (style != null) button.Style = S(style);
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    /// <summary>A horizontal row of controls with even gaps.</summary>
+    public static WrapPanel Row(params UIElement[] items)
+    {
+        var row = new WrapPanel();
+        foreach (var item in items)
+        {
+            if (item is FrameworkElement element) element.Margin = new Thickness(0, 0, 6, 6);
+            row.Children.Add(item);
+        }
+        return row;
+    }
+
+    public static Border Card(UIElement child, double padding = 14) => new()
+    {
+        Background = B("Surface"), BorderBrush = B("Line"), BorderThickness = new Thickness(1),
+        CornerRadius = new CornerRadius(8), Padding = new Thickness(padding), Child = child
+    };
+
+    /// <summary>A labelled text box added to <paramref name="parent"/>.</summary>
+    public static TextBox Field(Panel parent, string label, string value = "", string hint = "")
+    {
+        parent.Children.Add(FieldLabel(label));
+        var box = new TextBox { Text = value, Tag = hint, Margin = new Thickness(0, 0, 0, 10) };
+        parent.Children.Add(box);
+        return box;
+    }
+
+    public static TextBlock FieldLabel(string label)
+    {
+        var text = Text(label, 12, "Muted", bold: true);
+        text.Margin = new Thickness(0, 0, 0, 4);
+        return text;
+    }
+
+    /// <summary>A few side-by-side choices. <paramref name="changed"/> fires on a user click only.</summary>
+    public static (FrameworkElement Element, RadioButton[] Options) Segments(string[] labels, int selected, Action<int> changed)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        var group = Guid.NewGuid().ToString("N");
+        var options = new RadioButton[labels.Length];
+        for (var i = 0; i < labels.Length; i++)
+        {
+            var index = i;
+            var option = new RadioButton { Content = labels[i], Style = S("Segment"), GroupName = group, IsChecked = i == selected };
+            option.Click += (_, _) => changed(index);
+            options[i] = option;
+            row.Children.Add(option);
+        }
+        var frame = new Border
+        {
+            Background = B("Bg"), BorderBrush = B("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(2), Child = row, HorizontalAlignment = HorizontalAlignment.Left
+        };
+        return (frame, options);
+    }
+
+    static Brush StateBrush(Device device) => B(!device.Enabled ? "Faint" : device.OnlineState switch { "Online" => "Good", "Offline" => "Bad", _ => "Faint" });
+
+    /// <summary>What a decoder is playing: the reported source, else what this router last sent it.</summary>
+    static (string Text, bool Known) Showing(Device device)
+    {
+        var following = device.CurrentSourceName ?? (string.IsNullOrWhiteSpace(device.CurrentEncoderIp) ? null : device.CurrentEncoderIp);
+        if (following != null) return (following, true);
+        // A decoder that is unreachable reports nothing; fall back to what this router last sent it.
+        return device.AssignedSourceName is null ? ("No source", false) : (device.AssignedSourceName + " (not confirmed)", false);
+    }
+
+    static string Details(Device device) =>
+        $"{device.Name}\n{(string.IsNullOrEmpty(device.OnlineState) ? "Unknown" : device.OnlineState)} · {device.IpAddress}" +
+        (string.IsNullOrWhiteSpace(device.Model) ? "" : $" · {device.Model}") +
+        (device.Type == "Decoder" ? $"\nShowing: {Showing(device).Text}" : "");
+
+    static Border CheckBadge(double size) => new()
+    {
+        Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = B("Accent"),
+        Child = new Viewbox { Margin = new Thickness(size * 0.18), Child = new Path { Data = Geometry.Parse("M 2,7 L 6,11 L 13,3"), Stroke = Brushes.White, StrokeThickness = 2.4, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round } }
+    };
+
+    /// <summary>
+    /// One device as a compact two-line card that is a single button. The stripe carries the
+    /// source colour: an encoder's own, or for a decoder the colour of the source it is showing.
+    /// The IP address and model are in the tooltip, to keep the card small.
+    /// </summary>
+    public static Button DeviceTile(Device device, bool selected, Action click, UIElement? extra = null)
+    {
+        var encoder = device.Type == "Encoder";
+        var body = new StackPanel { Margin = new Thickness(9, 6, 8, 7) };
+
+        var top = new DockPanel();
+        if (selected)
+        {
+            var badge = CheckBadge(16);
+            badge.Margin = new Thickness(6, 0, 0, 0);
+            DockPanel.SetDock(badge, Dock.Right);
+            top.Children.Add(badge);
+        }
+        if (device.OnlineState != "Online")
+        {
+            var word = Text(string.IsNullOrEmpty(device.OnlineState) ? "Unknown" : device.OnlineState, 11, device.OnlineState == "Offline" ? "Bad" : "Faint");
+            word.VerticalAlignment = VerticalAlignment.Center;
+            word.Margin = new Thickness(6, 0, 0, 0);
+            DockPanel.SetDock(word, Dock.Right);
+            top.Children.Add(word);
+        }
+        var dot = new Ellipse { Width = 7, Height = 7, Fill = StateBrush(device), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 6, 0) };
+        DockPanel.SetDock(dot, Dock.Left);
+        top.Children.Add(dot);
+        var name = Text(device.Name, 13, bold: true);
+        name.TextWrapping = TextWrapping.NoWrap;
+        name.TextTrimming = TextTrimming.CharacterEllipsis;
+        if (device.OnlineState == "Offline") name.Opacity = 0.75;
+        top.Children.Add(name);
+        body.Children.Add(top);
+
+        if (!encoder)
+        {
+            var (text, known) = Showing(device);
+            var showing = new DockPanel { Margin = new Thickness(0, 3, 0, 0) };
+            var swatch = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(2), Background = SourceColour(device.RoutedSourceColorIndex), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 6, 0) };
+            DockPanel.SetDock(swatch, Dock.Left);
+            showing.Children.Add(swatch);
+            var label = Text(text, 11.5, known ? "Muted" : "Faint");
+            label.TextWrapping = TextWrapping.NoWrap;
+            label.TextTrimming = TextTrimming.CharacterEllipsis;
+            showing.Children.Add(label);
+            body.Children.Add(showing);
+        }
+        if (extra != null) body.Children.Add(extra);
+
+        var edge = selected ? 2 : 1;
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4 + edge) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.Children.Add(new Border
+        {
+            Background = SourceColour(encoder ? device.ColorIndex : device.RoutedSourceColorIndex),
+            CornerRadius = new CornerRadius(5, 0, 0, 5), Margin = new Thickness(edge, edge, 0, edge)
+        });
+        Grid.SetColumn(body, 1);
+        grid.Children.Add(body);
+
+        var tile = new Button { Style = S("Tile"), Content = grid, ToolTip = Details(device) };
+        if (selected)
+        {
+            tile.Background = B("AccentTint");
+            tile.BorderBrush = B("Accent");
+            tile.BorderThickness = new Thickness(2);
+        }
+        tile.Click += (_, _) => click();
+        return tile;
+    }
+
+    /// <summary>
+    /// A deck button: just the name, with a top bar in the source colour. Destinations in the
+    /// two larger sizes also name the source they are playing. Size is 0 (S), 1 (M) or 2 (L).
+    /// </summary>
+    public static Button DeckButton(Device device, bool selected, int size, Action click)
+    {
+        var encoder = device.Type == "Encoder";
+        var edge = selected ? 2 : 1;
+        var layout = new DockPanel();
+        var bar = new Border
+        {
+            Height = size == 0 ? 3 : 4, Background = SourceColour(encoder ? device.ColorIndex : device.RoutedSourceColorIndex),
+            CornerRadius = new CornerRadius(5, 5, 0, 0), Margin = new Thickness(edge, edge, edge, 0)
+        };
+        DockPanel.SetDock(bar, Dock.Top);
+        layout.Children.Add(bar);
+
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(selected ? 16 : 6, 1, selected ? 16 : 6, 3) };
+        var name = Text(device.Name, size == 0 ? 12 : size == 1 ? 13 : 15, bold: true);
+        name.TextAlignment = TextAlignment.Center;
+        name.TextTrimming = TextTrimming.CharacterEllipsis;
+        // Two lines of name only when there is no second line (source or Offline) under it.
+        name.TextWrapping = size > 0 && encoder && device.OnlineState != "Offline" ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        name.MaxHeight = name.FontSize * 2.7;
+        if (device.OnlineState == "Offline") name.Opacity = 0.6;
+        words.Children.Add(name);
+        if (device.OnlineState == "Offline")
+        {
+            var offline = Text("Offline", size == 2 ? 11.5 : 10.5, "Bad");
+            offline.TextAlignment = TextAlignment.Center;
+            words.Children.Add(offline);
+        }
+        else if (!encoder && size > 0)
+        {
+            var (text, known) = Showing(device);
+            var showing = Text(text, size == 2 ? 11.5 : 10.5, known ? "Muted" : "Faint");
+            showing.TextAlignment = TextAlignment.Center;
+            showing.TextWrapping = TextWrapping.NoWrap;
+            showing.TextTrimming = TextTrimming.CharacterEllipsis;
+            words.Children.Add(showing);
+        }
+        var grid = new Grid();
+        grid.Children.Add(words);
+        if (selected)
+        {
+            var badge = CheckBadge(size == 0 ? 12 : 14);
+            badge.HorizontalAlignment = HorizontalAlignment.Right;
+            badge.VerticalAlignment = VerticalAlignment.Top;
+            badge.Margin = new Thickness(0, 2, 4, 0);
+            grid.Children.Add(badge);
+        }
+        layout.Children.Add(grid);
+
+        var button = new Button { Style = S("Tile"), Content = layout, ToolTip = Details(device), Height = size == 0 ? 36 : size == 1 ? 50 : 66 };
+        if (selected)
+        {
+            button.Background = B("AccentTint");
+            button.BorderBrush = B("Accent");
+            button.BorderThickness = new Thickness(2);
+        }
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    /// <summary>Sizes the tiles in a wrap panel so they fill its width in equal columns.</summary>
+    public static void FitTiles(Panel panel, double available, double preferred, double gap = 6)
+    {
+        if (available <= 0) return;
+        var columns = Math.Max(1, (int)((available + gap) / (preferred + gap)));
+        var width = Math.Floor((available - 2 - gap * (columns - 1)) / columns);
+        var index = 0;
+        foreach (var tile in panel.Children.OfType<Button>())
+        {
+            tile.Width = Math.Max(60, width);
+            tile.Margin = new Thickness(0, 0, (index + 1) % columns == 0 ? 0 : gap, gap);
+            index++;
+        }
+    }
+
+    // ----- Dialogs ---------------------------------------------------------------------------
+
+    /// <summary>A themed dialog: heading, body, and a right-aligned row of buttons.</summary>
+    public static (Window Window, StackPanel Body, StackPanel Footer) Dialog(Window? owner, string title, double width = 400)
+    {
+        var window = new Window
+        {
+            Title = title, Width = width, SizeToContent = SizeToContent.Height, MaxHeight = 720, ResizeMode = ResizeMode.NoResize,
+            ShowInTaskbar = false, WindowStartupLocation = owner is { IsLoaded: true } ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen
+        };
+        if (owner is { IsLoaded: true }) window.Owner = owner;
+        Prepare(window);
+
+        var body = new StackPanel();
+        var heading = Text(title, 16, bold: true);
+        heading.Margin = new Thickness(0, 0, 0, 12);
+        body.Children.Add(heading);
+        var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+
+        var layout = new DockPanel { Margin = new Thickness(18) };
+        DockPanel.SetDock(footer, Dock.Bottom);
+        layout.Children.Add(footer);
+        layout.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 4, 0) });
+        window.Content = layout;
+        return (window, body, footer);
+    }
+
+    public static Button FooterButton(StackPanel footer, string text, Action click, string? style = null)
+    {
+        var button = Button(text, click, style);
+        button.MinWidth = 80;
+        button.Margin = new Thickness(8, 0, 0, 0);
+        footer.Children.Add(button);
+        return button;
+    }
+
+    public static void ShowModal(Window window)
+    {
+        if (DialogHook != null) DialogHook(window);
+        else window.ShowDialog();
+    }
+
+    /// <summary>A plain message. <paramref name="tone"/> is "Good", "Bad", "Warn" or "Accent".</summary>
+    public static void Notice(Window? owner, string title, string message, string tone = "Accent")
+    {
+        var (window, body, footer) = Dialog(owner, title);
+        var text = Text(message, 13);
+        text.LineHeight = 19;
+        body.Children.Add(new Border
+        {
+            BorderBrush = B(tone), BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(12, 2, 0, 2), Child = text
+        });
+        var ok = FooterButton(footer, "OK", window.Close, "Primary");
+        ok.IsDefault = true;
+        ok.IsCancel = true;
+        ShowModal(window);
+    }
+
+    /// <summary>Asks before something that changes hardware or deletes saved data.</summary>
+    public static bool Confirm(Window? owner, string title, string message, string action, bool danger = false)
+    {
+        var (window, body, footer) = Dialog(owner, title);
+        var text = Text(message, 13);
+        text.LineHeight = 19;
+        body.Children.Add(text);
+        var confirmed = false;
+        var cancel = FooterButton(footer, "Cancel", window.Close);
+        cancel.IsCancel = true;
+        FooterButton(footer, action, () => { confirmed = true; window.Close(); }, danger ? "Danger" : "Primary");
+        ShowModal(window);
+        return confirmed;
+    }
+}
