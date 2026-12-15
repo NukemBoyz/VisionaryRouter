@@ -21,6 +21,8 @@ static class Preview
     [STAThread]
     static int Main(string[] args)
     {
+        var live = args.Length > 0 && args[0] == "--live";
+        if (live) args = args[1..];
         output = Path.GetFullPath(args.Length > 0 ? args[0] : "preview");
         Directory.CreateDirectory(output);
         Ui.EnsureTheme();
@@ -28,7 +30,7 @@ static class Preview
         var exit = 0;
         app.Dispatcher.InvokeAsync(async () =>
         {
-            try { await RenderAll(); }
+            try { if (live) exit = await Live.Run(output); else await RenderAll(); }
             catch (Exception e) { Console.Error.WriteLine(e); exit = 1; }
             app.Shutdown();
         });
@@ -136,7 +138,7 @@ static class Preview
         down.Close();
     }
 
-    static async Task Show(Window window)
+    internal static async Task Show(Window window)
     {
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         window.Left = -30000; window.Top = 0;
@@ -145,7 +147,7 @@ static class Preview
         await Settle();
     }
 
-    static async Task Settle()
+    internal static async Task Settle()
     {
         for (var i = 0; i < 4; i++)
         {
@@ -154,7 +156,7 @@ static class Preview
         }
     }
 
-    static void Capture(Window window, string name)
+    internal static void Capture(Window window, string name)
     {
         var content = (FrameworkElement)window.Content;
         var m = content.Margin;
@@ -171,12 +173,12 @@ static class Preview
         Console.WriteLine($"{name}.png  {width}x{height}");
     }
 
-    static T Get<T>(object target, string field) => (T)target.GetType().GetField(field, Hidden)!.GetValue(target)!;
+    internal static T Get<T>(object target, string field) => (T)target.GetType().GetField(field, Hidden)!.GetValue(target)!;
     static void Set(object target, string field, object? value) => target.GetType().GetField(field, Hidden)!.SetValue(target, value);
-    static void Call(object target, string method, params object?[] arguments) => target.GetType().GetMethod(method, Hidden)!.Invoke(target, arguments);
+    internal static void Call(object target, string method, params object?[] arguments) => target.GetType().GetMethod(method, Hidden)!.Invoke(target, arguments);
 
     static T? Find<T>(DependencyObject root) where T : DependencyObject => FindAll<T>(root).FirstOrDefault();
-    static IEnumerable<T> FindAll<T>(DependencyObject root) where T : DependencyObject
+    internal static IEnumerable<T> FindAll<T>(DependencyObject root) where T : DependencyObject
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         {

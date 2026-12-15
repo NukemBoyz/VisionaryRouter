@@ -37,8 +37,9 @@ Last run 2026-12-14 on a Windows 11 PC with the .NET SDK 10.0.400, after the des
 - The Release build succeeds with no warnings.
 - All 97 engine tests pass. They use a fake transport and send nothing on the network.
 - All 13 desktop checks pass: 5 for the main window and 8 for Deck mode. The main-window checks exercise 10,000 synthetic devices while rendering at most 24 routing cards. This is a UI check, not a hardware capacity claim.
-- Every page and dialog was rendered offline from made-up devices and reviewed as an image (19 renders). The buttons on the Devices, Groups & presets and Settings pages were not clicked against a running engine after the redesign.
-- The checks and renders do not start the routing engine. Routing against real encoders and decoders from the desktop and Deck mode remains unverified.
+- Every page and dialog was rendered offline from made-up devices and reviewed as an image (19 renders).
+- A live click-through (`DesktopPreview --live`, 22 checks) passed against the running engine with four saved devices, all unreachable: selecting on the Route page and in Deck mode, search, the Devices table and dialogs, Test connection, saving and using a group, and Settings. It does not route, clear routes, switch inputs or edit devices.
+- Routing against real encoders and decoders from the desktop and Deck mode remains unverified.
 - On an earlier development PC, Windows Application Control blocked the Deck checks and 17 of the engine tests. That did not happen in this run.
 
 ## Build from source
@@ -50,10 +51,13 @@ dotnet build VisionaryRouter.slnx -c Release
 dotnet test tests/VisionaryRouter.Tests -c Release
 dotnet run --project tests/VisionaryRouter.DesktopChecks -c Release
 dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- artifacts/preview
+dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --live artifacts/preview
 ./scripts/publish-desktop.ps1
 ```
 
-`DesktopPreview` writes a PNG of every page and dialog, drawn from made-up devices. It replaces the app's HTTP layer, so it never reaches the engine, the network or hardware. Use it to look at a UI change before running the app.
+`DesktopPreview` writes a PNG of every page and dialog, drawn from made-up devices. It replaces the app's HTTP layer, so it never reaches the engine, the network or hardware. Use it to look at a UI change before running the app. With `--live` it instead drives the real window, off screen, against the engine already running on the PC (start the desktop app first). That mode saves and deletes one group named "UI test group" and sends one test-connection query to the first saved device; it changes nothing else.
+
+The product version is set once, in `Directory.Build.props` (currently 1.2.0-beta.2).
 
 The desktop UI is built in code: `Theme.xaml` holds the colours and control styles, `Ui.cs` the shared elements and dialogs, `RouterWindow.cs` the shell and Route page, `Pages.cs` the other pages, and `DeckWindow.cs` Deck mode.
 

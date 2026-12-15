@@ -4,7 +4,7 @@ param(
     [string]$Runtime = 'win-x64',
 
     [ValidatePattern('^\d+\.\d+\.\d+(?:\.\d+)?$')]
-    [string]$Version = '1.0.0',
+    [string]$Version = '1.2.0-beta.2',
 
     [switch]$SkipInstaller
 )

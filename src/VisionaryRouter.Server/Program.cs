@@ -689,7 +689,9 @@ app.MapGet("/api/system/status", (DeviceRegistry devices, VisionaryTransportOpti
 
     return Results.Ok(new
     {
-        version = typeof(Program).Assembly.GetName().Version?.ToString() ?? "dev",
+        // The product version from Directory.Build.props, without the "+commit" suffix the SDK appends.
+        version = (typeof(Program).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "dev").Split('+')[0],
         host = Environment.MachineName,
         webPort,
         listenOnAllInterfaces,

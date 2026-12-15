@@ -3,7 +3,7 @@
 #define FirewallRuleName "Visionary Router Web UI"
 
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.2.0-beta.2"
 #endif
 
 #ifndef SourceDir
