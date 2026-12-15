@@ -2,7 +2,7 @@
 
 A Windows desktop control panel for routing Visionary AV-over-IP encoders to one or more decoders.
 
-**[Download Visionary Router for Windows (.zip)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.1/VisionaryRouter-Windows-x64.zip)**
+**[Download Visionary Router for Windows (.zip)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.2/VisionaryRouter-Windows-x64.zip)**
 
 1. Download the ZIP and choose **Extract All**.
 2. Open the extracted **Visionary Router** folder.
