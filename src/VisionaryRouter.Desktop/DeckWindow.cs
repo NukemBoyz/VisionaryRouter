@@ -160,8 +160,8 @@ public sealed class DeckWindow : Window
     public void UpdateState()
     {
         var state = read();
-        Fill(sources, state.Devices.Where(d => d.Enabled && d.Type == "Encoder").OrderBy(d => d.SortOrder).ToList(), ref sourcePage, sourcePageLabel, sourcePrevious, sourceNext, state, true);
-        Fill(destinations, state.Devices.Where(d => d.Enabled && d.Type == "Decoder").OrderBy(d => d.SortOrder).ToList(), ref destinationPage, destinationPageLabel, destinationPrevious, destinationNext, state, false);
+        Fill(sources, state.Devices.Where(d => d.Enabled && d.IsEncoder).OrderBy(d => d.SortOrder).ToList(), ref sourcePage, sourcePageLabel, sourcePrevious, sourceNext, state, true);
+        Fill(destinations, state.Devices.Where(d => d.Enabled && d.IsDecoder).OrderBy(d => d.SortOrder).ToList(), ref destinationPage, destinationPageLabel, destinationPrevious, destinationNext, state, false);
 
         var sourceName = state.Devices.FirstOrDefault(d => d.Id == state.Source)?.Name;
         var count = state.Destinations.Count;
@@ -233,7 +233,7 @@ public sealed partial class RouterWindow
             {
                 if (busy) return;
                 selected.Clear();
-                if (all) foreach (var d in devices.Where(d => d.Enabled && d.Type == "Decoder")) selected.Add(d.Id);
+                if (all) foreach (var d in devices.Where(d => d.Enabled && d.IsDecoder)) selected.Add(d.Id);
                 else source = null;
                 Render();
             },

@@ -44,6 +44,11 @@ public sealed class Device
     public int? RoutedSourceColorIndex { get; set; }
     public string? AssignedEncoderIp { get; set; }
 
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsEncoder => Type == "Encoder";
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsDecoder => Type == "Decoder";
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsOnline => OnlineState == "Online";
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsOffline => OnlineState == "Offline";
+
     /// <summary>Name of the source this router last sent here; filled in by the window, not by the engine.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public string? AssignedSourceName { get; set; }
 }

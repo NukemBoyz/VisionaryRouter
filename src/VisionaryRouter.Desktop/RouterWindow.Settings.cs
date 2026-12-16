@@ -1,0 +1,108 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace VisionaryRouter.Desktop;
+
+// The Settings page: the engine, network access, and stop all video.
+public sealed partial class RouterWindow
+{
+    async Task<FrameworkElement> BuildSettingsPage()
+    {
+        var info = await http.GetFromJsonAsync<JsonElement>("/api/system/status");
+        var settings = await http.GetFromJsonAsync<JsonElement>("/api/network/settings");
+
+        var stack = new StackPanel { MaxWidth = 680, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(14, 10, 14, 14) };
+        stack.Children.Add(PageHeader("Settings", "The routing engine on this PC, and who else on the network may use it."));
+
+        // Engine.
+        var engine = new StackPanel();
+        CardHeading("Routing engine", "The background service that talks to the encoders and decoders.", engine);
+        engine.Children.Add(Facts(
+            ("Version", Value(info, "version")),
+            ("Address", $"http://localhost:{Value(info, "webPort")}"),
+            ("Devices", $"{Count(info, "deviceCount")} saved · {Count(info, "onlineCount")} online"),
+            ("Saved data", Value(info, "databasePath")),
+            ("Last result", status.Text)));
+        var engineRow = Ui.Row(
+            Ui.Button("Reconnect", async () => await Run(Connect)),
+            Ui.Button("Restart engine", async () =>
+            {
+                if (owned is null)
+                {
+                    Ui.Notice(this, "Engine started separately", "This engine was not started by this window, so it cannot be restarted from here. Close that engine, then open Visionary Router again.", "Warn");
+                    return;
+                }
+                if (!Ui.Confirm(this, "Restart the routing engine?", "Routes already on the devices stay as they are.", "Restart")) return;
+                await Run(async () => { owned.Kill(true); await owned.WaitForExitAsync(); owned.Dispose(); owned = null; await Connect(); });
+            }));
+        engineRow.Margin = new Thickness(0, 10, 0, -6);
+        engine.Children.Add(engineRow);
+        stack.Children.Add(Ui.Card(engine));
+
+        // Network access.
+        var network = new StackPanel();
+        CardHeading("Network access", "Lets a browser or control system on the network use this router. Changes apply after the engine restarts.", network);
+        if (settings.TryGetProperty("restartRequired", out var pending) && pending.ValueKind == JsonValueKind.True)
+        {
+            network.Children.Add(new Border
+            {
+                Background = Ui.Hex("#3A2E14"), BorderBrush = Ui.B("Warn"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 0, 0, 10),
+                Child = Ui.Text("Saved changes are waiting. Restart the engine to apply them.", 12, "Warn")
+            });
+        }
+        var port = Ui.Field(network, "Engine port", Value(settings, "webPort") ?? "8088");
+        port.Width = 90;
+        port.HorizontalAlignment = HorizontalAlignment.Left;
+        network.Children.Add(Ui.FieldLabel("Allow access through these network adapters"));
+        var adapters = new List<(string Id, CheckBox Box)>();
+        foreach (var adapter in settings.GetProperty("interfaces").EnumerateArray())
+        {
+            var box = new CheckBox { Content = $"{Value(adapter, "name")}  ·  {Value(adapter, "address")}", IsChecked = adapter.GetProperty("selected").GetBoolean() };
+            network.Children.Add(box);
+            adapters.Add((adapter.GetProperty("id").GetString()!, box));
+        }
+        if (adapters.Count == 0) network.Children.Add(Ui.Muted("No network adapters were found."));
+        var passwordLabel = Ui.FieldLabel("New administrator password");
+        passwordLabel.Margin = new Thickness(0, 10, 0, 4);
+        network.Children.Add(passwordLabel);
+        var password = new PasswordBox { Width = 220, HorizontalAlignment = HorizontalAlignment.Left };
+        network.Children.Add(password);
+        var note = Ui.Muted("Leave blank to keep the current password. Network access uses HTTP Basic sign-in, so use it only on a trusted control network. Windows Firewall rules are managed separately.");
+        note.Margin = new Thickness(0, 6, 0, 10);
+        network.Children.Add(note);
+        var save = Ui.Button("Save network settings", async () => await Run(async () =>
+        {
+            if (!int.TryParse(port.Text, out var number)) throw new Exception("Enter a port number, for example 8088.");
+            await Post("/api/network/settings", new { webPort = number, interfaceIds = adapters.Where(a => a.Box.IsChecked == true).Select(a => a.Id).Distinct().ToArray(), newPassword = password.Password });
+            Ui.Notice(this, "Saved", "Restart the routing engine to apply the changes.", "Good");
+            await Navigate("settings");
+        }), "Primary");
+        save.HorizontalAlignment = HorizontalAlignment.Left;
+        network.Children.Add(save);
+        var networkCard = Ui.Card(network);
+        networkCard.Margin = new Thickness(0, 10, 0, 0);
+        stack.Children.Add(networkCard);
+
+        // Stop everything.
+        var stop = new StackPanel();
+        CardHeading("Stop all video", "Clears the route on every enabled decoder, so every screen stops showing its source.", stop);
+        var clearAll = Ui.Button("Stop video on all decoders", async () =>
+        {
+            if (!Ui.Confirm(this, "Stop video everywhere?", "Every enabled decoder stops showing its current source. This cannot be undone, but a preset can put the routes back.", "Stop all video", danger: true)) return;
+            await Run(async () =>
+            {
+                var (text, tone) = DescribeRoutes(await Post("/api/routes/clear", new { }), "Video stopped on");
+                Ui.Notice(this, "Stop all video", text, tone);
+            });
+        }, "Danger");
+        clearAll.HorizontalAlignment = HorizontalAlignment.Left;
+        stop.Children.Add(clearAll);
+        var stopCard = Ui.Card(stop);
+        stopCard.Margin = new Thickness(0, 10, 0, 0);
+        stack.Children.Add(stopCard);
+
+        return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+}

@@ -38,7 +38,7 @@ Last run 2026-12-14 on a Windows 11 PC with the .NET SDK 10.0.400, after the des
 - All 97 engine tests pass. They use a fake transport and send nothing on the network.
 - All 13 desktop checks pass: 5 for the main window and 8 for Deck mode. The main-window checks exercise 10,000 synthetic devices while rendering at most 24 routing cards. This is a UI check, not a hardware capacity claim.
 - Every page and dialog was rendered offline from made-up devices and reviewed as an image (19 renders).
-- A live click-through (`DesktopPreview --live`, 22 checks) passed against the running engine with four saved devices, all unreachable: selecting on the Route page and in Deck mode, search, the Devices table and dialogs, Test connection, saving and using a group, and Settings. It does not route, clear routes, switch inputs or edit devices.
+- A live click-through (`DesktopPreview --live`, 21 checks) passed against the running engine with four saved devices, all unreachable: selecting on the Route page and in Deck mode, search, the Devices table and dialogs, Test connection, saving and using a group, and Settings. It does not route, clear routes, switch inputs or edit devices.
 - Routing against real encoders and decoders from the desktop and Deck mode remains unverified.
 - On an earlier development PC, Windows Application Control blocked the Deck checks and 17 of the engine tests. That did not happen in this run.
 
@@ -59,7 +59,7 @@ dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --live a
 
 The product version is set once, in `Directory.Build.props` (currently 1.2.0-beta.2).
 
-The desktop UI is built in code: `Theme.xaml` holds the colours and control styles, `Ui.cs` the shared elements and dialogs, `RouterWindow.cs` the shell and Route page, `Pages.cs` the other pages, and `DeckWindow.cs` Deck mode.
+The desktop UI is built in code: `Theme.xaml` holds the colours and control styles, `Ui.cs` the shared elements and dialogs, `RouterWindow.cs` the shell, `RouterWindow.Engine.cs` the connection to the routing engine, one `RouterWindow.<Page>.cs` per page (Route, Devices, Saved, Settings), and `DeckWindow.cs` Deck mode.
 
 The desktop uses WPF and a bundled local routing engine. The browser surface is disabled in desktop packages. No account or cloud service is needed to operate the router.
 

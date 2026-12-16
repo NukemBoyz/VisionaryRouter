@@ -146,7 +146,7 @@ static class Ui
     static string Details(Device device) =>
         $"{device.Name}\n{(string.IsNullOrEmpty(device.OnlineState) ? "Unknown" : device.OnlineState)} · {device.IpAddress}" +
         (string.IsNullOrWhiteSpace(device.Model) ? "" : $" · {device.Model}") +
-        (device.Type == "Decoder" ? $"\nShowing: {Showing(device).Text}" : "");
+        (device.IsDecoder ? $"\nShowing: {Showing(device).Text}" : "");
 
     static Border CheckBadge(double size) => new()
     {
@@ -161,7 +161,7 @@ static class Ui
     /// </summary>
     public static Button DeviceTile(Device device, bool selected, Action click, UIElement? extra = null)
     {
-        var encoder = device.Type == "Encoder";
+        var encoder = device.IsEncoder;
         var body = new StackPanel { Margin = new Thickness(9, 6, 8, 7) };
 
         var top = new DockPanel();
@@ -172,9 +172,9 @@ static class Ui
             DockPanel.SetDock(badge, Dock.Right);
             top.Children.Add(badge);
         }
-        if (device.OnlineState != "Online")
+        if (!device.IsOnline)
         {
-            var word = Text(string.IsNullOrEmpty(device.OnlineState) ? "Unknown" : device.OnlineState, 11, device.OnlineState == "Offline" ? "Bad" : "Faint");
+            var word = Text(string.IsNullOrEmpty(device.OnlineState) ? "Unknown" : device.OnlineState, 11, device.IsOffline ? "Bad" : "Faint");
             word.VerticalAlignment = VerticalAlignment.Center;
             word.Margin = new Thickness(6, 0, 0, 0);
             DockPanel.SetDock(word, Dock.Right);
@@ -186,7 +186,7 @@ static class Ui
         var name = Text(device.Name, 13, bold: true);
         name.TextWrapping = TextWrapping.NoWrap;
         name.TextTrimming = TextTrimming.CharacterEllipsis;
-        if (device.OnlineState == "Offline") name.Opacity = 0.75;
+        if (device.IsOffline) name.Opacity = 0.75;
         top.Children.Add(name);
         body.Children.Add(top);
 
@@ -234,7 +234,7 @@ static class Ui
     /// </summary>
     public static Button DeckButton(Device device, bool selected, int size, Action click)
     {
-        var encoder = device.Type == "Encoder";
+        var encoder = device.IsEncoder;
         var edge = selected ? 2 : 1;
         var layout = new DockPanel();
         var bar = new Border
@@ -250,11 +250,11 @@ static class Ui
         name.TextAlignment = TextAlignment.Center;
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         // Two lines of name only when there is no second line (source or Offline) under it.
-        name.TextWrapping = size > 0 && encoder && device.OnlineState != "Offline" ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        name.TextWrapping = size > 0 && encoder && !device.IsOffline ? TextWrapping.Wrap : TextWrapping.NoWrap;
         name.MaxHeight = name.FontSize * 2.7;
-        if (device.OnlineState == "Offline") name.Opacity = 0.6;
+        if (device.IsOffline) name.Opacity = 0.6;
         words.Children.Add(name);
-        if (device.OnlineState == "Offline")
+        if (device.IsOffline)
         {
             var offline = Text("Offline", size == 2 ? 11.5 : 10.5, "Bad");
             offline.TextAlignment = TextAlignment.Center;
