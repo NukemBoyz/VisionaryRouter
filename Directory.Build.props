@@ -2,6 +2,6 @@
   <!-- The one place the product version lives. Every project, the engine's status page and
        the desktop's Settings page read it from here. Tag a release as v<Version>. -->
   <PropertyGroup>
-    <Version>1.2.0-beta.2</Version>
+    <Version>1.2.0-beta.3</Version>
   </PropertyGroup>
 </Project>

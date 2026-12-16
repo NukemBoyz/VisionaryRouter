@@ -4,9 +4,9 @@ A Windows desktop control panel for routing Visionary AV-over-IP encoders to one
 
 ![The Route page: Camera 1 selected as the source and three destinations selected](docs/images/route.png)
 
-**[Download the installer (Setup.exe)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.2/VisionaryRouter-Setup-win-x64-unsigned.exe)** · **[Download the portable version (.zip)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.2/VisionaryRouter-Windows-x64.zip)** · [All releases](https://github.com/NukemBoyz/VisionaryRouter/releases)
+**[Download the installer (Setup.exe)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.3/VisionaryRouter-Setup-win-x64-unsigned.exe)** · **[Download the portable version (.zip)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.3/VisionaryRouter-Windows-x64.zip)** · [All releases](https://github.com/NukemBoyz/VisionaryRouter/releases)
 
-> **Preview release (1.2.0-beta.2).** It is unsigned, so Windows may warn about it or block it, and it has not yet been tested with real encoders and decoders. See [Preview validation](#preview-validation).
+> **Preview release (1.2.0-beta.3).** It is unsigned, so Windows may warn about it or block it, and it has not yet been tested with real encoders and decoders. See [Preview validation](#preview-validation).
 
 The screenshots on this page use example devices.
 
@@ -27,7 +27,7 @@ You need a 64-bit Windows 10 or 11 PC (so far it has only been run on Windows 11
 
 ### Option 1: installer
 
-1. Download **[VisionaryRouter-Setup-win-x64-unsigned.exe](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.2/VisionaryRouter-Setup-win-x64-unsigned.exe)**.
+1. Download **[VisionaryRouter-Setup-win-x64-unsigned.exe](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.3/VisionaryRouter-Setup-win-x64-unsigned.exe)**.
 2. Run it. It installs for the current user, so it does not ask for an administrator password.
 3. Leave **Launch Visionary Router** ticked on the last page, or start it later from the Start menu or the Desktop shortcut.
 
@@ -35,7 +35,7 @@ To update, run a newer installer over the old one. To remove it, use **Settings 
 
 ### Option 2: portable (no install)
 
-1. Download **[VisionaryRouter-Windows-x64.zip](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.2/VisionaryRouter-Windows-x64.zip)**.
+1. Download **[VisionaryRouter-Windows-x64.zip](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.3/VisionaryRouter-Windows-x64.zip)**.
 2. Right-click the ZIP and choose **Extract All**. Do not run it from inside the ZIP.
 3. Open the extracted **Visionary Router** folder and double-click **VisionaryRouter.Desktop.exe**. Keep the `server` folder next to it.
 
@@ -139,7 +139,7 @@ Saved devices and settings are kept outside the app folder, normally in `C:\Prog
 
 ## Preview validation
 
-Last run 2026-12-14 on a Windows 11 PC with the .NET SDK 10.0.400, after the desktop UI redesign, with no devices connected:
+Last run 2026-12-16 on a Windows 11 PC with the .NET SDK 10.0.400, for 1.2.0-beta.3, with no devices connected (the renders and the live click-through were last run on 2026-12-15, after the refactor and before the icon was added):
 
 - The Release build succeeds with no warnings.
 - All 97 engine tests pass. They use a fake transport and send nothing on the network.
@@ -167,7 +167,7 @@ dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --icon a
 
 The application icon is drawn in code by `DesktopPreview --icon` (see `Icon.cs`). To change it, edit that drawing, run the command, and copy `app.ico` to `src/VisionaryRouter.Desktop/app.ico` and `icon-256.png` to `docs/images/icon.png`.
 
-The product version is set once, in `Directory.Build.props` (currently 1.2.0-beta.2).
+The product version is set once, in `Directory.Build.props` (currently 1.2.0-beta.3).
 
 The desktop UI is built in code: `Theme.xaml` holds the colours and control styles, `Ui.cs` the shared elements and dialogs, `RouterWindow.cs` the shell, `RouterWindow.Engine.cs` the connection to the routing engine, one `RouterWindow.<Page>.cs` per page (Route, Devices, Saved, Settings), and `DeckWindow.cs` Deck mode.
 
