@@ -178,3 +178,5 @@ See [Deck mode](docs/DECK-MODE.txt), [release/signing plans](docs/RELEASE-DISTRI
 ## License
 
 [MIT](LICENSE). Bundled dependencies retain their [third-party licenses](licenses/README.txt).
+
+This is an independent open-source project. It is not made, endorsed or supported by Visionary Solutions, Inc. "Visionary" and "PacketAV" are used only to say which devices the app controls, and remain the trademarks of their owner.

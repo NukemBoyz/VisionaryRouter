@@ -1,6 +1,6 @@
 # Visionary Router — Implementation Handoff
 
-**Canonical repository:** `C:\Users\Admin\Documents\Programming\VisionaryRouter`
+**Canonical repository:** https://github.com/NukemBoyz/VisionaryRouter
 **Last audited:** 2026-10-25
 **Audited commit before this documentation update:** `2729806` (`main`)
 **Hardware status:** initial E4200/D4200 query and routing validation completed; visual and full acceptance testing remain. The clear-then-reroute fix of 2026-09-14 is simulator-tested only - the bench link dropped before it could be confirmed on the decoders that showed the fault.
@@ -481,9 +481,8 @@ At the end of each meaningful work session:
 
 ### 2026-10-25 — guided Windows installer and service
 
-- Scanned the mounted TrueNAS programming share and found the clean NAS repository at
-  `Y:\Programming\Windows\VisionaryRouter`. Its `main`, the local checkout, and freshly
-  fetched `origin/main` all resolved to commit `2729806`; there was no newer copy to merge.
+- Checked the other working copies: their `main`, the local checkout, and freshly fetched
+  `origin/main` all resolved to commit `2729806`; there was no newer copy to merge.
 - Added Windows Service hosting through `Microsoft.Extensions.Hosting.WindowsServices` while
   preserving the existing double-click portable behavior.
 - Added an Inno Setup wizard that installs the self-contained application under Program
