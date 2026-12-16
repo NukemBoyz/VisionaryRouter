@@ -139,7 +139,7 @@ Saved devices and settings are kept outside the app folder, normally in `C:\Prog
 
 ## Preview validation
 
-Last run 2026-12-16 on a Windows 11 PC with the .NET SDK 10.0.400, for 1.2.0-beta.3, with no devices connected (the renders and the live click-through were last run on 2026-12-15, after the refactor and before the icon was added):
+Last run 2026-12-16 on a Windows 11 PC with the .NET SDK 10.0.400, for 1.2.0-beta.3, with no devices connected (the offline renders were last run on 2026-12-15, after the refactor and before the icon was added):
 
 - The Release build succeeds with no warnings.
 - All 97 engine tests pass. They use a fake transport and send nothing on the network.
