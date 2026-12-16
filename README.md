@@ -1,38 +1,141 @@
 # Visionary Router
 
-A Windows desktop control panel for routing Visionary AV-over-IP encoders to one or more decoders.
+A Windows desktop control panel for routing Visionary AV-over-IP encoders to one or more decoders. Pick a source, pick the screens, press **Route**.
 
-**[Download the installer for Windows (Setup.exe)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.2/VisionaryRouter-Setup-win-x64-unsigned.exe)**
+![The Route page: Camera 1 selected as the source and three destinations selected](docs/images/route.png)
 
-Run the downloaded file. It installs for the current user without administrator rights, adds Start Menu and optional Desktop shortcuts and an uninstaller, and keeps saved devices and settings on upgrade and uninstall. The installer has not yet been test-installed on a clean PC.
+**[Download the installer (Setup.exe)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.2/VisionaryRouter-Setup-win-x64-unsigned.exe)** · **[Download the portable version (.zip)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.2/VisionaryRouter-Windows-x64.zip)** · [All releases](https://github.com/NukemBoyz/VisionaryRouter/releases)
 
-**[Or download the portable version (.zip)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.2/VisionaryRouter-Windows-x64.zip)**
+> **Preview release (1.2.0-beta.2).** It is unsigned, so Windows may warn about it or block it, and it has not yet been tested with real encoders and decoders. See [Preview validation](#preview-validation).
 
-1. Download the ZIP and choose **Extract All**.
-2. Open the extracted **Visionary Router** folder.
-3. Double-click **VisionaryRouter.Desktop.exe**. Keep the `server` folder alongside it.
+The screenshots on this page use example devices.
 
-Neither needs a browser or a separate .NET installation. Windows x64 only.
+## Contents
 
-> This is an unsigned preview. Windows Smart App Control may block it. Trusted signing is not yet available; this release does not solve that restriction.
+- [Install and run](#install-and-run)
+- [First-time setup: add your devices](#first-time-setup-add-your-devices)
+- [Route video](#route-video)
+- [Deck mode](#deck-mode)
+- [Groups and presets](#groups-and-presets)
+- [Settings](#settings)
+- [If something goes wrong](#if-something-goes-wrong)
+- [Build from source](#build-from-source)
 
-## Routing and Deck mode
+## Install and run
 
-The window is compact (it works down to 620×420, so it can share a screen with other apps) and has four pages along the top: **Route**, **Devices**, **Groups & presets** and **Settings**.
+You need a 64-bit Windows 10 or 11 PC (so far it has only been run on Windows 11) on the same network as the encoders and decoders. Nothing else has to be installed first: no browser, no .NET, no account.
 
-On **Route**, click a source on the left, click one or more destinations on the right, then press **Route**. Each source has its own colour, and a destination's coloured stripe shows which source it is playing. Routes are checked against the devices rather than assumed successful; the result appears beside the Route button, naming any destination that did not confirm.
+### Option 1: installer
 
-A source card also has an input switch (HDMI 1, HDMI 2, USB-C). Hover a card for its IP address and model. That switch acts on the live encoder at once; it does not wait for Route.
+1. Download **[VisionaryRouter-Setup-win-x64-unsigned.exe](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.2/VisionaryRouter-Setup-win-x64-unsigned.exe)**.
+2. Run it. It installs for the current user, so it does not ask for an administrator password.
+3. Leave **Launch Visionary Router** ticked on the last page, or start it later from the Start menu or the Desktop shortcut.
 
-Click **Deck mode** for a small, separate button panel (down to 300×240) with S / M / L button sizes and a Pin to keep it above other windows. Deck mode has no HDMI/USB-C controls: it routes the encoder's current stream. Encoder input switching stays in the main window.
+To update, run a newer installer over the old one. To remove it, use **Settings > Apps > Installed apps** in Windows. Saved devices and settings are kept in both cases.
 
-- **Devices**: add, edit, test, identify, reorder and remove devices, stop video on one decoder, and scan a /24 subnet for devices.
-- **Groups & presets**: save a set of destinations as a group, or save the live routes as a preset and recall them later.
-- **Settings**: engine status, network access for browsers and control systems, and a stop-all-video control.
+### Option 2: portable (no install)
 
-Search and paging keep large device lists manageable (12 sources and 12 destinations per page); the device table uses virtualization. Selections persist across pages.
+1. Download **[VisionaryRouter-Windows-x64.zip](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.2/VisionaryRouter-Windows-x64.zip)**.
+2. Right-click the ZIP and choose **Extract All**. Do not run it from inside the ZIP.
+3. Open the extracted **Visionary Router** folder and double-click **VisionaryRouter.Desktop.exe**. Keep the `server` folder next to it.
 
-Saved devices and settings are kept outside the app folder, normally in `C:\ProgramData\VisionaryRouter`, with a per-user fallback when necessary. Closing the main window stops only a routing engine started by that window; it does not change the hardware's existing routes.
+### If Windows blocks it
+
+This preview is not code-signed.
+
+- **"Windows protected your PC" (SmartScreen)**: click **More info**, then **Run anyway**.
+- **Smart App Control** blocks unsigned apps with no option to continue. This release cannot get past that; use a PC where Smart App Control is off.
+
+### What starts
+
+Opening the app also starts its routing engine in the background. The engine is the part that talks to the devices, and it stops when you close the window. Closing the app does not change what the screens are showing.
+
+The dot at the top right shows the state: green with a count such as **8 of 10 online** when the engine is answering, red with **Engine not connected** when it is not.
+
+## First-time setup: add your devices
+
+The Route page is empty until the app knows your devices. Open the **Devices** page.
+
+![The Devices page: a table of encoders and decoders with the row actions and the network scan below](docs/images/devices.png)
+
+**Scan the network (quickest).** Under **Find devices on the network**, the box is already filled with this PC's subnet, for example `192.168.1.0/24`. Change it if the devices are on another subnet, then click **Scan and add**. Every Visionary device that answers is added and listed.
+
+**Or add one by hand.** Click **Add device**, then enter a name, the device's IP address, and whether it is an encoder (a source) or a decoder (a destination). Leave the control port at 8000 unless the device was set to another one.
+
+<img src="docs/images/add-device.png" alt="The Add device dialog" width="384">
+
+Select a row to work on that device:
+
+| Button | What it does |
+| --- | --- |
+| **Edit** | Change the name, IP address, type or port, or hide the device from the Route page |
+| **Test connection** | Ask the device to answer, and show its model and firmware |
+| **Identify** | Ask the device to show which unit it is |
+| **Move up / Move down** | Change the order the device appears in |
+| **Stop video** | Clear the route on one decoder |
+| **Remove** | Remove the device from this app. The device itself is not changed |
+
+## Route video
+
+1. On the **Route** page, click a **source** on the left.
+2. Click one or more **destinations** on the right. **Select all** picks every destination, or every one found when a search is typed.
+3. Press **Route**. The button says how many destinations it will change.
+
+The result appears beside the Route button. Routes are checked against the devices rather than assumed to have worked, so a destination that did not confirm is named there.
+
+Reading the cards:
+
+- **Dot**: green is online, red is offline, grey is not yet known.
+- **Colour**: each source has its own colour. The stripe and the second line on a destination show which source it is playing.
+- **Tick**: the card is selected.
+- **HDMI 1 / HDMI 2 / USB-C** on a source switches that encoder's input **immediately**. It does not wait for Route.
+- Hover a card for its IP address and model.
+
+**Search** filters both columns by name or IP address. Large systems show 12 sources and 12 destinations per page, and selections are kept as you change page.
+
+The window works down to 620×420, so it can share a screen with other apps.
+
+## Deck mode
+
+Click **Deck mode** at the top right for a small button panel in its own window, meant to sit in a corner of the screen during a show.
+
+<img src="docs/images/deck.png" alt="Deck mode: a small panel of source and destination buttons with a Route bar" width="444">
+
+- It works the same way: one source, one or more destinations, then the **Route** bar.
+- **S / M / L** sets the button size. **Pin** keeps the deck above other windows.
+- The deck and the main window share one selection, so a change in either shows in both.
+- The deck has no input switch. It routes whatever input the encoder is on; switch inputs in the main window.
+- It resizes down to 300×240.
+
+## Groups and presets
+
+![The Groups & presets page: destination groups on the left and routing presets on the right](docs/images/groups-presets.png)
+
+- A **group** is a set of destinations you often pick together, such as every lobby screen. Pick the destinations on the Route page, come to this page, type a name and click **Save group**. Later, select the group and click **Use group**: its destinations are selected on the Route page, ready for you to pick a source and press Route.
+- A **preset** remembers which source every destination is showing right now. Type a name and click **Save preset**. **Recall** switches every destination in the preset back to its saved source, after asking you to confirm.
+
+Deleting a group or preset does not change what the screens are showing.
+
+## Settings
+
+![The Settings page: routing engine details and network access](docs/images/settings.png)
+
+- **Routing engine**: version, address, device counts and where the saved data is, with **Reconnect** and **Restart engine**.
+- **Network access**: lets a browser or control system elsewhere on the network use this router. Choose the port and the network adapters, set an administrator password, then restart the engine. It uses HTTP Basic sign-in, so use it only on a trusted control network. Windows Firewall rules are managed separately.
+- **Stop all video**: clears the route on every enabled decoder, after asking you to confirm.
+
+Saved devices and settings are kept outside the app folder, normally in `C:\ProgramData\VisionaryRouter`, with a per-user fallback when that folder cannot be used.
+
+## If something goes wrong
+
+| What you see | What to do |
+| --- | --- |
+| **Engine not connected** | Click **Reconnect** on the Route page. If it stays red in the portable version, check that the `server` folder is still next to `VisionaryRouter.Desktop.exe`. |
+| Every device is **Offline** | The PC and the devices are probably on different networks. Compare the PC's address with the devices' addresses, then use **Test connection** on one device. |
+| The scan finds nothing | Check the subnet in the scan box matches the devices, for example `192.168.0.0/24` rather than `192.168.1.0/24`. |
+| Route reports a destination as **not confirmed** | That decoder did not answer in time. Check its power and network, then route again. |
+| **Already open** | Only one copy runs at a time. Switch to the window that is already open. |
+| The app asks for a password | Network access was set up with an administrator password in Settings. Enter that password. |
 
 ## Preview validation
 
