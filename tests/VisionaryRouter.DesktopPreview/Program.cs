@@ -21,6 +21,13 @@ static class Preview
     [STAThread]
     static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "--icon")
+        {
+            var folder = Path.GetFullPath(args.Length > 1 ? args[1] : "icon");
+            Directory.CreateDirectory(folder);
+            Icon.Write(folder);
+            return 0;
+        }
         var live = args.Length > 0 && args[0] == "--live";
         if (live) args = args[1..];
         output = Path.GetFullPath(args.Length > 0 ? args[0] : "preview");

@@ -23,6 +23,7 @@ OutputBaseFilename=VisionaryRouter-Setup-win-x64-unsigned
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\..\src\VisionaryRouter.Desktop\app.ico
 UninstallDisplayIcon={app}\VisionaryRouter.Desktop.exe
 AppMutex=Local\VisionaryRouterDesktop
 CloseApplications=yes

@@ -1,4 +1,4 @@
-# Visionary Router
+<h1><img src="docs/images/icon.png" width="56" align="top" alt=""> Visionary Router</h1>
 
 A Windows desktop control panel for routing Visionary AV-over-IP encoders to one or more decoders. Pick a source, pick the screens, press **Route**.
 
@@ -159,10 +159,13 @@ dotnet test tests/VisionaryRouter.Tests -c Release
 dotnet run --project tests/VisionaryRouter.DesktopChecks -c Release
 dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- artifacts/preview
 dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --live artifacts/preview
+dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --icon artifacts/icon
 ./scripts/publish-desktop.ps1
 ```
 
 `DesktopPreview` writes a PNG of every page and dialog, drawn from made-up devices. It replaces the app's HTTP layer, so it never reaches the engine, the network or hardware. Use it to look at a UI change before running the app. With `--live` it instead drives the real window, off screen, against the engine already running on the PC (start the desktop app first). That mode saves and deletes one group named "UI test group" and sends one test-connection query to the first saved device; it changes nothing else.
+
+The application icon is drawn in code by `DesktopPreview --icon` (see `Icon.cs`). To change it, edit that drawing, run the command, and copy `app.ico` to `src/VisionaryRouter.Desktop/app.ico` and `icon-256.png` to `docs/images/icon.png`.
 
 The product version is set once, in `Directory.Build.props` (currently 1.2.0-beta.2).
 
