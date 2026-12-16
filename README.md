@@ -2,13 +2,17 @@
 
 A Windows desktop control panel for routing Visionary AV-over-IP encoders to one or more decoders.
 
-**[Download Visionary Router for Windows (.zip)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.2/VisionaryRouter-Windows-x64.zip)**
+**[Download the installer for Windows (Setup.exe)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.2/VisionaryRouter-Setup-win-x64-unsigned.exe)**
+
+Run the downloaded file. It installs for the current user without administrator rights, adds Start Menu and optional Desktop shortcuts and an uninstaller, and keeps saved devices and settings on upgrade and uninstall. The installer has not yet been test-installed on a clean PC.
+
+**[Or download the portable version (.zip)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.2/VisionaryRouter-Windows-x64.zip)**
 
 1. Download the ZIP and choose **Extract All**.
 2. Open the extracted **Visionary Router** folder.
 3. Double-click **VisionaryRouter.Desktop.exe**. Keep the `server` folder alongside it.
 
-No installer, browser, or separate .NET installation is needed. Windows x64 only.
+Neither needs a browser or a separate .NET installation. Windows x64 only.
 
 > This is an unsigned preview. Windows Smart App Control may block it. Trusted signing is not yet available; this release does not solve that restriction.
 
