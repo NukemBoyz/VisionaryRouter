@@ -21,6 +21,11 @@ static class Preview
     [STAThread]
     static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "--msix-assets")
+        {
+            Icon.WriteMsixAssets(Path.GetFullPath(args.Length > 1 ? args[1] : "Assets"));
+            return 0;
+        }
         if (args.Length > 0 && args[0] == "--icon")
         {
             var folder = Path.GetFullPath(args.Length > 1 ? args[1] : "icon");

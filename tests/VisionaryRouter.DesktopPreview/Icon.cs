@@ -6,6 +6,7 @@ using System.Windows.Media.Imaging;
 // Draws the application icon: one HDMI plug fanning out to three, in the app's own
 // colours. It is drawn as vectors at each size (thicker and simpler when small) and written
 // as app.ico plus PNG copies. Usage: VisionaryRouter.DesktopPreview --icon [output folder]
+// With --msix-assets [folder] it writes the logo images for the MSIX package instead.
 static class Icon
 {
     static readonly int[] Sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
@@ -32,21 +33,59 @@ static class Icon
         Console.WriteLine($"app.ico  {images.Count} sizes");
     }
 
-    static byte[] Png(int size)
+    static byte[] Png(int size) => Png(size, size, size);
+
+    /// <summary>The icon drawn <paramref name="icon"/> pixels wide, centred on a transparent <paramref name="width"/>×<paramref name="height"/> image.</summary>
+    static byte[] Png(int width, int height, int icon)
     {
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
-            context.PushTransform(new ScaleTransform(size / 256.0, size / 256.0));
-            Draw(context, size);
+            context.PushTransform(new TranslateTransform((width - icon) / 2.0, (height - icon) / 2.0));
+            context.PushTransform(new ScaleTransform(icon / 256.0, icon / 256.0));
+            Draw(context, icon);
         }
-        var bitmap = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var stream = new MemoryStream();
         encoder.Save(stream);
         return stream.ToArray();
+    }
+
+    /// <summary>
+    /// The logo images an MSIX package needs, named the way MakePri expects (scale and
+    /// targetsize qualifiers), plus the 300×300 icon the Store listing asks for.
+    /// </summary>
+    public static void WriteMsixAssets(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var count = 0;
+        void Save(string name, int width, int height, int icon)
+        {
+            File.WriteAllBytes(Path.Combine(folder, name), Png(width, height, icon));
+            count++;
+        }
+        foreach (var scale in new[] { 100, 125, 150, 200, 400 })
+        {
+            double s = scale / 100.0;
+            int Px(double value) => (int)Math.Round(value * s);
+            // Square44x44: the app list and taskbar. The art fills it.
+            Save($"Square44x44Logo.scale-{scale}.png", Px(44), Px(44), Px(44));
+            // Tiles: the icon at about two thirds of the tile, centred.
+            Save($"Square150x150Logo.scale-{scale}.png", Px(150), Px(150), Px(100));
+            Save($"Wide310x150Logo.scale-{scale}.png", Px(310), Px(150), Px(100));
+            Save($"SmallTile.scale-{scale}.png", Px(71), Px(71), Px(50));
+            Save($"LargeTile.scale-{scale}.png", Px(310), Px(310), Px(206));
+            Save($"StoreLogo.scale-{scale}.png", Px(50), Px(50), Px(50));
+        }
+        // Exact pixel sizes for the taskbar, Start and File Explorer, with and without a plate.
+        foreach (var size in new[] { 16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256 })
+            foreach (var form in new[] { "", "_altform-unplated", "_altform-lightunplated" })
+                Save($"Square44x44Logo.targetsize-{size}{form}.png", size, size, size);
+        File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(folder))!, "store-icon-300.png"), Png(300, 300, 300));
+        Console.WriteLine($"{count} MSIX logo images, and store-icon-300.png");
     }
 
     /// <summary>Draws on a 256×256 canvas. <paramref name="size"/> is the final pixel size, used to simplify small icons.</summary>

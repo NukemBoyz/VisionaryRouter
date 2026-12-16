@@ -161,7 +161,10 @@ dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- artifact
 dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --live artifacts/preview
 dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --icon artifacts/icon
 ./scripts/publish-desktop.ps1
+./scripts/package-msix.ps1
 ```
+
+`package-msix.ps1` builds the Microsoft Store package; see [Microsoft Store packaging](docs/MICROSOFT-STORE.md).
 
 `DesktopPreview` writes a PNG of every page and dialog, drawn from made-up devices. It replaces the app's HTTP layer, so it never reaches the engine, the network or hardware. Use it to look at a UI change before running the app. With `--live` it instead drives the real window, off screen, against the engine already running on the PC (start the desktop app first). That mode saves and deletes one group named "UI test group" and sends one test-connection query to the first saved device; it changes nothing else.
 
@@ -173,7 +176,7 @@ The desktop UI is built in code: `Theme.xaml` holds the colours and control styl
 
 The desktop uses WPF and a bundled local routing engine. The browser surface is disabled in desktop packages. No account or cloud service is needed to operate the router.
 
-See [Deck mode](docs/DECK-MODE.txt), [release/signing plans](docs/RELEASE-DISTRIBUTION.txt), and [legacy server/protocol documentation](docs/LEGACY-SERVER.md).
+See [Microsoft Store packaging](docs/MICROSOFT-STORE.md), [privacy policy](docs/PRIVACY.md), [Deck mode](docs/DECK-MODE.txt), [release/signing plans](docs/RELEASE-DISTRIBUTION.txt), and [legacy server/protocol documentation](docs/LEGACY-SERVER.md).
 
 ## License
 
