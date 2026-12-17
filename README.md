@@ -160,6 +160,7 @@ dotnet run --project tests/VisionaryRouter.DesktopChecks -c Release
 dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- artifacts/preview
 dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --live artifacts/preview
 dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --icon artifacts/icon
+dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --store artifacts/store-screenshots
 ./scripts/publish-desktop.ps1
 ./scripts/package-msix.ps1
 ```

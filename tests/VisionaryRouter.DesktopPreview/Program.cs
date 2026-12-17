@@ -21,6 +21,8 @@ static class Preview
     [STAThread]
     static int Main(string[] args)
     {
+        var store = args.Length > 0 && args[0] == "--store";
+        if (store) args = args[1..];
         if (args.Length > 0 && args[0] == "--msix-assets")
         {
             Icon.WriteMsixAssets(Path.GetFullPath(args.Length > 1 ? args[1] : "Assets"));
@@ -42,7 +44,7 @@ static class Preview
         var exit = 0;
         app.Dispatcher.InvokeAsync(async () =>
         {
-            try { if (live) exit = await Live.Run(output); else await RenderAll(); }
+            try { if (live) exit = await Live.Run(output); else if (store) await StoreShots.Run(); else await RenderAll(); }
             catch (Exception e) { Console.Error.WriteLine(e); exit = 1; }
             app.Shutdown();
         });
@@ -168,7 +170,10 @@ static class Preview
         }
     }
 
-    internal static void Capture(Window window, string name)
+    internal static void Capture(Window window, string name) => Save(Snap(window), name);
+
+    /// <summary>The window's content as an image, without the Windows title bar and frame.</summary>
+    internal static BitmapSource Snap(Window window)
     {
         var content = (FrameworkElement)window.Content;
         var m = content.Margin;
@@ -178,18 +183,23 @@ static class Preview
         var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(backdrop);
         bitmap.Render(content); // drawn at its own layout offset, so the window margin is kept
+        return bitmap;
+    }
+
+    internal static void Save(BitmapSource bitmap, string name)
+    {
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(output, name + ".png"));
         encoder.Save(file);
-        Console.WriteLine($"{name}.png  {width}x{height}");
+        Console.WriteLine($"{name}.png  {bitmap.PixelWidth}x{bitmap.PixelHeight}");
     }
 
     internal static T Get<T>(object target, string field) => (T)target.GetType().GetField(field, Hidden)!.GetValue(target)!;
-    static void Set(object target, string field, object? value) => target.GetType().GetField(field, Hidden)!.SetValue(target, value);
+    internal static void Set(object target, string field, object? value) => target.GetType().GetField(field, Hidden)!.SetValue(target, value);
     internal static void Call(object target, string method, params object?[] arguments) => target.GetType().GetMethod(method, Hidden)!.Invoke(target, arguments);
 
-    static T? Find<T>(DependencyObject root) where T : DependencyObject => FindAll<T>(root).FirstOrDefault();
+    internal static T? Find<T>(DependencyObject root) where T : DependencyObject => FindAll<T>(root).FirstOrDefault();
     internal static IEnumerable<T> FindAll<T>(DependencyObject root) where T : DependencyObject
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
@@ -205,6 +215,8 @@ static class Preview
 sealed class FakeEngine : HttpMessageHandler
 {
     public bool Empty, Down;
+    /// <summary>Use the fuller set of devices and a settled engine, for the Store screenshots.</summary>
+    public bool Store;
 
     static readonly object[] Devices =
     [
@@ -219,6 +231,32 @@ sealed class FakeEngine : HttpMessageHandler
         Decoder(16, "Foyer Confidence Monitor With A Long Name", "192.168.1.56", "Online", null, "192.168.1.99", null),
         Decoder(17, "Cafe", "192.168.1.57", "Online", null, null, null),
     ];
+
+    /// <summary>A fuller venue for the Store screenshots: five sources and twelve screens (one page), with realistic names.</summary>
+    static readonly object[] StoreDevices =
+    [
+        Encoder(1, "Lectern PC", "10.10.1.21", "Online", "HDMI1", 0),
+        Encoder(2, "Camera 1", "10.10.1.22", "Online", "HDMI1", 1),
+        Encoder(3, "Teams PC", "10.10.1.23", "Online", "USB-C", 2),
+        Encoder(4, "Media Player", "10.10.1.24", "Online", "HDMI2", 3),
+        Encoder(5, "Signage Player", "10.10.1.25", "Online", "HDMI1", 4),
+        Decoder(11, "Main Hall Left", "10.10.1.51", "Online", "Lectern PC", "10.10.1.21", 0),
+        Decoder(12, "Main Hall Right", "10.10.1.52", "Online", "Lectern PC", "10.10.1.21", 0),
+        Decoder(13, "Confidence Monitor", "10.10.1.53", "Online", "Camera 1", "10.10.1.22", 1),
+        Decoder(14, "Overflow Room", "10.10.1.54", "Online", "Lectern PC", "10.10.1.21", 0),
+        Decoder(15, "Lobby Left", "10.10.1.55", "Online", "Signage Player", "10.10.1.25", 4),
+        Decoder(16, "Lobby Right", "10.10.1.56", "Online", "Signage Player", "10.10.1.25", 4),
+        Decoder(17, "Training Room North", "10.10.1.57", "Online", "Teams PC", "10.10.1.23", 2),
+        Decoder(18, "Training Room South", "10.10.1.58", "Online", "Teams PC", "10.10.1.23", 2),
+        Decoder(19, "Green Room", "10.10.1.59", "Offline", "Camera 1", "10.10.1.22", 1),
+        Decoder(20, "Cafe", "10.10.1.60", "Online", "Signage Player", "10.10.1.25", 4),
+        Decoder(21, "Video Wall 1", "10.10.1.61", "Online", "Media Player", "10.10.1.24", 3),
+        Decoder(22, "Video Wall 2", "10.10.1.62", "Online", "Media Player", "10.10.1.24", 3),
+    ];
+
+    /// <summary>The product version, as the real engine reports it.</summary>
+    static readonly string Version = (typeof(RouterWindow).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "dev").Split('+')[0];
 
     static Guid Id(int n) => new($"00000000-0000-0000-0000-{n:D12}");
     static object Encoder(int n, string name, string ip, string state, string input, int colour) => new
@@ -235,32 +273,43 @@ sealed class FakeEngine : HttpMessageHandler
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (Down) throw new HttpRequestException("No connection could be made because the target machine actively refused it.");
-        var devices = Empty ? [] : Devices;
+        var devices = Empty ? [] : Store ? StoreDevices : Devices;
         object body = request.RequestUri!.AbsolutePath switch
         {
             "/api/devices" => devices,
             "/api/system/status" => new
             {
-                version = "1.2.0.0", webPort = 8088, databasePath = @"C:\ProgramData\VisionaryRouter\router.db",
-                deviceCount = devices.Length, onlineCount = Empty ? 0 : 8,
-                interfaces = new[] { new { id = "a", name = "Ethernet", address = "192.168.1.199" } }
+                version = Version, webPort = 8088, databasePath = @"C:\ProgramData\VisionaryRouter\router.db",
+                deviceCount = devices.Length, onlineCount = Empty ? 0 : Store ? 16 : 8,
+                interfaces = new[] { new { id = "a", name = "Ethernet", address = Store ? "10.10.1.199" : "192.168.1.199" } }
             },
-            "/api/groups" => Empty ? [] : new object[]
+            "/api/groups" => Empty ? [] : Store ? new object[]
+            {
+                new { id = Id(101), name = "Main hall", decoderIds = new[] { Id(11), Id(12), Id(13), Id(14) } },
+                new { id = Id(102), name = "Lobby and cafe", decoderIds = new[] { Id(15), Id(16), Id(20) } },
+                new { id = Id(103), name = "Training rooms", decoderIds = new[] { Id(17), Id(18) } },
+                new { id = Id(104), name = "Video wall", decoderIds = new[] { Id(21), Id(22) } },
+            } : new object[]
             {
                 new { id = Id(101), name = "Lobby screens", decoderIds = new[] { Id(11), Id(12) } },
                 new { id = Id(102), name = "Everything front of house", decoderIds = new[] { Id(11), Id(12), Id(16), Id(17) } },
             },
-            "/api/presets" => Empty ? [] : new object[]
+            "/api/presets" => Empty ? [] : Store ? new object[]
+            {
+                new { id = Id(201), name = "Doors open", routes = new[] { 11, 12, 14, 15, 16, 20 }.Select(d => new { decoderId = Id(d), encoderId = Id(5) }).ToArray() },
+                new { id = Id(202), name = "Keynote", routes = new[] { 11, 12, 14 }.Select(d => new { decoderId = Id(d), encoderId = Id(1) }).Append(new { decoderId = Id(13), encoderId = Id(2) }).ToArray() },
+                new { id = Id(203), name = "Training day", routes = new[] { 17, 18 }.Select(d => new { decoderId = Id(d), encoderId = Id(3) }).ToArray() },
+            } : new object[]
             {
                 new { id = Id(201), name = "Doors open", routes = new[] { new { decoderId = Id(11), encoderId = Id(3) }, new { decoderId = Id(12), encoderId = Id(3) } } },
                 new { id = Id(202), name = "Keynote", routes = new[] { new { decoderId = Id(11), encoderId = Id(1) }, new { decoderId = Id(13), encoderId = Id(2) }, new { decoderId = Id(14), encoderId = Id(2) } } },
             },
             "/api/network/settings" => new
             {
-                webPort = 8088, restartRequired = true,
+                webPort = 8088, restartRequired = !Store,
                 interfaces = new[]
                 {
-                    new { id = "a", name = "Ethernet", address = "192.168.1.199", selected = true },
+                    new { id = "a", name = "Ethernet", address = Store ? "10.10.1.199" : "192.168.1.199", selected = true },
                     new { id = "b", name = "Wi-Fi", address = "10.20.4.17", selected = false },
                 }
             },

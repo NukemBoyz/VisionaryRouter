@@ -51,7 +51,7 @@ inbound firewall rule for the engine on private and domain networks only.
 | Privacy policy URL | `https://github.com/NukemBoyz/VisionaryRouter/blob/main/docs/PRIVACY.md` |
 | Age rating | The IARC questionnaire: no violence, no user-generated content, no purchases; it controls hardware on the local network |
 | Description | Start with the hardware requirement (below), then what it does. Add: "Not made, endorsed or supported by Visionary Solutions, Inc." |
-| Screenshots | At least one, 1366×768 or larger, PNG (up to 10) |
+| Screenshots | The six PNGs in `artifacts\store-screenshots` (1366×768), made by `dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --store artifacts/store-screenshots` |
 | Store logo | `artifacts\msix\store-icon-300.png` |
 | System requirements | Windows 10 version 1809 or later, x64; Visionary AV-over-IP encoders and decoders on the same network |
 
@@ -77,7 +77,5 @@ Suggested first line of the description:
 
 - The package has not yet been installed or run on a PC, and the certification kit has not
   been run on it.
-- The README screenshots are 964×601, smaller than the Store's 1366×768 minimum. They need
-  re-rendering at the larger size.
 - Store users who earlier installed the GitHub version keep their data, because both use
   `C:\ProgramData\VisionaryRouter`. This is expected but not yet tested under MSIX.
