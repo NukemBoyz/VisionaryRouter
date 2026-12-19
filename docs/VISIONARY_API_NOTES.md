@@ -69,6 +69,18 @@ E4200 and DuetE-2 documentation defines `STREAM.VIDEO` values `AUTO`, `HDMI1`, `
 `USB-C`. The operator UI intentionally exposes the three fixed physical inputs and verifies a
 selection by querying `STREAM.VIDEO` after switching.
 
+Inputs by model, from the product pages (December 2026): E4200, DuetE-2, E5200 and DuetE-5 have two HDMI and one
+USB-C; DuetE5-WP-C and DuetE5-WP-C-BT have one HDMI and one USB-C; the other encoders and wall plates have one HDMI.
+`ModelCatalog` holds this. Which `STREAM.VIDEO` values the WP-C models use is assumed, not documented.
+
+The 5-Series API document (3.x, number 25-00186-042) has the same port, frame, `STREAM.HOST` route, `STREAM.VIDEO`
+values and `QUERY.VIDEO_TIMING`. It adds `STREAM.HOST_VIDEO`, `_AUDIO` and `_USB` for routing each separately. The
+E5200/D5200 manual describes `STREAM.HOST_LINKED`: when FALSE, `STREAM.HOST` alone does not route the picture.
+
+From Visionary's 4-Series release notes (VLite 2.3.169, read 2026-12-19): 2.3.159 adds "Independent Routing
+Controls", and 2.3.169 converts to encrypted firmware images, after which a unit must stay on 2.3.169 or later. MV4
+multiviewers have API commands for borders, position and moves, but the documents we have do not describe them.
+
 `AUTO` follows `STREAM.VIDEO_PRIORITY` (1-6, the order in which the three inputs are tried). The HDMI loop-out has
 its own pair, `VIDEO.HDMI_OUT` and `VIDEO.HDMI_OUT_PRIORITY`, so it does not follow `STREAM.VIDEO`. API 2.x rev 37
 lists no key or query for a signal on an input that is not selected: `QUERY.VIDEO_TIMING` takes only `TRUE`, and on

@@ -103,10 +103,20 @@ public sealed partial class RouterWindow
         }, "Danger");
         var hint = Ui.Muted("Select a device to change it.");
         hint.VerticalAlignment = VerticalAlignment.Center;
-        var actions = Ui.Row(edit, probe, identify, up, down, clear, remove, hint);
+        var page = Ui.Button("Open its web page", () =>
+        {
+            if (Current() is { } d && System.Net.IPAddress.TryParse(d.IpAddress, out var address))
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo($"http://{address}/") { UseShellExecute = true });
+        });
+        page.ToolTip = "The device's own page, for its settings. It asks for the device's own password, not this app's.";
+        var firmware = Ui.Text("", 12, "Muted");
+        firmware.Margin = new Thickness(0, 8, 0, 0);
+        DockPanel.SetDock(firmware, Dock.Bottom);
+        var actions = Ui.Row(edit, probe, identify, up, down, clear, page, remove, hint);
         actions.Margin = new Thickness(0, 8, 0, -6);
         DockPanel.SetDock(actions, Dock.Bottom);
         layout.Children.Add(actions);
+        layout.Children.Add(firmware);
 
         DockPanel.SetDock(filter, Dock.Top);
         layout.Children.Add(filter);
@@ -115,13 +125,16 @@ public sealed partial class RouterWindow
         table.Columns.Add(new DataGridTextColumn { Header = "Type", Binding = new Binding("Type"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         table.Columns.Add(new DataGridTextColumn { Header = "IP address", Binding = new Binding("IpAddress"), Width = new DataGridLength(1.3, DataGridLengthUnitType.Star) });
         table.Columns.Add(new DataGridTextColumn { Header = "Model", Binding = new Binding("Model"), Width = new DataGridLength(1.2, DataGridLengthUnitType.Star) });
+        table.Columns.Add(new DataGridTextColumn { Header = "Firmware", Binding = new Binding("Firmware"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         table.Columns.Add(new DataGridTemplateColumn { Header = "Status", CellTemplate = (DataTemplate)FindResource("StatusCell"), Width = new DataGridLength(1, DataGridLengthUnitType.Star), SortMemberPath = "OnlineState" });
         layout.Children.Add(new Border { CornerRadius = new CornerRadius(6), ClipToBounds = true, Child = table });
 
         void UpdateActions()
         {
             var d = Current();
-            foreach (var button in new[] { edit, probe, identify, up, down, remove }) button.IsEnabled = d != null && !busy;
+            firmware.Text = d?.FirmwareAdvice is { } advice ? $"{d.Name} runs firmware {d.Firmware}. {advice} Update it with Visionary's Vision Lite program, following their guide." : "";
+            firmware.Visibility = firmware.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            foreach (var button in new[] { edit, probe, identify, up, down, page, remove }) button.IsEnabled = d != null && !busy;
             clear.IsEnabled = d is { Type: "Decoder" } && !busy;
             scan.IsEnabled = !busy;
             hint.Visibility = d == null ? Visibility.Visible : Visibility.Collapsed;

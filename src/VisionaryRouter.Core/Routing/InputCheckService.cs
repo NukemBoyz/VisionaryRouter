@@ -50,6 +50,9 @@ public sealed class InputCheckService(
             return Refuse(encoder, $"{encoder.Name} is set to {original}, which this app cannot put back, so its inputs were not checked.");
         }
 
+        var inputs = ModelCatalog.InputsFor(encoder);
+        if (inputs.Count < 2) return Refuse(encoder, $"{encoder.Name} has only one input.");
+
         logger.LogInformation("INPUT CHECK {Encoder}: starting from {Input}", encoder.Name, original);
 
         var readings = new List<InputReading>();
@@ -59,7 +62,7 @@ public sealed class InputCheckService(
         bool restored;
         try
         {
-            foreach (var input in VisionaryCommand.VideoInputs.Where(i => i != original))
+            foreach (var input in inputs.Where(i => i != original))
             {
                 var present = await SelectAsync(encoder, input) ? await ReadSettledSignalAsync(encoder) : null;
                 readings.Add(Remember(encoder, input, present));
@@ -74,7 +77,7 @@ public sealed class InputCheckService(
             }
         }
 
-        var ordered = VisionaryCommand.VideoInputs.Select(i => readings.Single(r => r.Input == i)).ToList();
+        var ordered = inputs.Select(i => readings.Single(r => r.Input == i)).ToList();
 
         if (!restored)
         {

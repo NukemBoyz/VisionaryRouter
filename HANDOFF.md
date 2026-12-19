@@ -610,3 +610,19 @@ At the end of each meaningful work session:
 
 - Covers everything from 2026-12-18 and 19 above. Pushed to `main`; no release or tag was made, so the README's
   download links still point to beta.3. The two installer scripts and `publish-windows.ps1` carry the version too.
+
+### 2026-12-19 — version 1.2.0-beta.5: more models, firmware information, live dragging
+
+- `ModelCatalog` gives each model its series and inputs, from Visionary's product pages. An encoder with one input shows
+  its light and no switch, and Check inputs tries only the inputs a model has. Unknown models keep all three.
+- The public 5-Series API document (3.x) and the E5200/D5200 manual show the same port, route, input and timing commands.
+  Only an E4200, a DuetE-2 and two D4200 have been tried. A route without a picture now also mentions mixed series, or a
+  5-Series decoder in independent mode (`STREAM.HOST_LINKED=FALSE`).
+- The Devices page shows firmware, and says when a 4-Series unit is behind 2.3.169, the version on Visionary's E4200 page.
+  That page says updated units must stay on 2.3.169 or later, and 2.3.160 to 2.3.168 need support's help. The app never
+  installs firmware: neither API document has a command for it. Visionary's 4-Series guide uses Vision Lite (Java), and
+  warns that its `.jar` is not firmware and must never be uploaded to a unit. The app and README say so too.
+- Cards and presets rearrange live: the dragged one follows the pointer and the others move as it passes their middle.
+  Saved on release, undone with Esc. Replaces the earlier drag and drop.
+- 148 engine tests, 15 desktop checks, 18 sign-in checks and the preset checks pass; the preset and reset checks also
+  pass on the packaged engine. The drag steps are tested; a drag with a real mouse is not.

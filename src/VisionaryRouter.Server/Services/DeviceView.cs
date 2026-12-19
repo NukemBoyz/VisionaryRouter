@@ -27,6 +27,12 @@ public sealed record DeviceView
     public bool? VideoSignalPresent { get; init; }
     public string? VideoTiming { get; init; }
 
+    /// <summary>Encoders only: the inputs this model has.</summary>
+    public IReadOnlyList<string>? Inputs { get; init; }
+
+    /// <summary>Set when Visionary lists newer firmware for this model.</summary>
+    public string? FirmwareAdvice { get; init; }
+
     /// <summary>Encoders only: what the inputs that are not selected showed when last used or checked.</summary>
     public IReadOnlyList<InputSignalView>? OtherInputs { get; init; }
     public int SortOrder { get; init; }
@@ -79,6 +85,8 @@ public sealed record DeviceView
         VideoInput = device.VideoInput,
         VideoSignalPresent = device.VideoSignalPresent,
         VideoTiming = device.VideoTiming,
+        Inputs = device.Type == DeviceType.Encoder ? ModelCatalog.InputsFor(device) : null,
+        FirmwareAdvice = ModelCatalog.FirmwareAdvice(device.Model, device.Firmware),
         OtherInputs = device.Type != DeviceType.Encoder ? null : device.InputSignals
             .Where(s => s.Key != device.VideoInput).OrderBy(s => s.Key, StringComparer.Ordinal)
             .Select(s => new InputSignalView(s.Key, s.Value.Present, s.Value.Timing, s.Value.CheckedUtc)).ToList(),

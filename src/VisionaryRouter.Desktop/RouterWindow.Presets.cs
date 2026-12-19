@@ -64,7 +64,7 @@ public sealed partial class RouterWindow
                 : string.Join("\n", routes.Select(r => $"{r.Source.Name} to {r.Screen.Name}")) + "\nClick to route now. Right-click to edit. Drag to rearrange.";
             ToolTipService.SetShowOnDisabled(button, true);
             button.MouseRightButtonUp += (_, e) => { e.Handled = true; if (!busy) PresetDialog(preset); };
-            Arrange(button, "preset", preset.Id, MovePreset);
+            Arrange(button, preset.Id, presetBar, SavePresetOrder);
             presetBar.Children.Add(button);
         }
     }

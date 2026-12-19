@@ -262,7 +262,7 @@ function renderSourceCard(device) {
                 h('div', { class: 'card-name', text: device.name }),
                 h('div', { class: 'card-sub', text: `${device.ipAddress}${device.model ? '  ·  ' + device.model : ''}` }))),
         h('div', { class: 'input-switcher', 'aria-label': `${device.name} input selection` },
-            ['HDMI1', 'HDMI2', 'USB-C'].map(input => h('button', {
+            (device.inputs || ['HDMI1', 'HDMI2', 'USB-C']).map(input => h('button', {
                 class: `input-btn${device.videoInput === input ? ' is-active' : ''}`,
                 type: 'button',
                 title: device.videoInput === input ? (device.videoTiming || 'Signal state unknown') : 'The encoder reports a signal only for the input it is using',

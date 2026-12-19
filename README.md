@@ -6,7 +6,7 @@ A Windows desktop control panel for routing Visionary AV-over-IP encoders to one
 
 **[Download the installer (Setup.exe)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.3/VisionaryRouter-Setup-win-x64-unsigned.exe)** · **[Download the portable version (.zip)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.3/VisionaryRouter-Windows-x64.zip)** · [All releases](https://github.com/NukemBoyz/VisionaryRouter/releases)
 
-> **Preview.** The downloads are 1.2.0-beta.3. This page describes 1.2.0-beta.4, which is in the source but not released yet: one-click presets, input lights and **Check inputs** are new in it, and Deck mode and groups are gone. Both are unsigned, so Windows may warn about them or block them. See [Preview validation](#preview-validation).
+> **Preview.** The downloads are 1.2.0-beta.3. This page describes 1.2.0-beta.5, which is in the source but not released yet: one-click presets, input lights, **Check inputs** and arranging cards by dragging are new since the download, and Deck mode and groups are gone. Both are unsigned, so Windows may warn about them or block them. See [Preview validation](#preview-validation).
 
 The screenshots on this page use example devices.
 
@@ -72,7 +72,23 @@ Select a row to work on that device:
 | **Identify** | Ask the device to show which unit it is |
 | **Move up / Move down** | Change the order the device appears in |
 | **Stop video** | Clear the route on one decoder |
+| **Open its web page** | Open the device's own page in a browser, for its settings. It asks for the device's own password |
 | **Remove** | Remove the device from this app. The device itself is not changed |
+
+### Which devices work
+
+The app uses the control commands that Visionary documents for both its 4-Series and 5-Series. Each encoder shows the inputs its model has.
+
+| Devices | Support |
+| --- | --- |
+| E4200, DuetE-2, D4200 | Tried on real units |
+| E4100, DuetE, 4-Series wall plates, D4100, DuetD, DuetD-2 | Expected to work; not tried |
+| E5000, E5100, E5200, DuetE-5, 5-Series wall plates, D5000, D5100, D5200, DuetD-5, DuetD5-WP | Expected to work from Visionary's 5-Series documents; not tried |
+| MV4 and MV5 multiviewers, XB5 bridge | Not set up for. Add one by hand as a source or destination to try routing it. Multiviewer layouts cannot be controlled |
+
+Visionary says both series take the same commands. We found no statement that a 4-Series encoder can stream to a 5-Series decoder or the other way round, so the app mentions it when such a route shows no picture.
+
+**Firmware**: the **Devices** page shows each unit's version and says when Visionary lists a newer one for the 4-Series. The app does not install firmware. Visionary's guide updates the 4-Series with their Vision Lite program, which needs Java. Read it first: a unit updated to 2.3.169 cannot go back, and **the Vision Lite `.jar` file is not firmware and must never be uploaded to a unit through its web page**.
 
 ## Route video
 
@@ -88,7 +104,7 @@ Reading the cards:
 - **No signal** on a source: the encoder is online, but nothing is arriving on its selected input, so routing it shows no picture. Check that its source is on and plugged in.
 - **Colour**: each source has its own colour. While a route is up, the source and every destination following it are highlighted in that colour, so two routes at once are two colours.
 - **White outline and tick**: the card is picked for the next route.
-- **Order**: drag a card onto another to move it there.
+- **Order**: drag a card. The others make room as it passes them, and the order is saved when you let go. Esc puts it back.
 - **HDMI 1 / HDMI 2 / USB-C** on a source switches that encoder's input **immediately**. It does not wait for Route. USB-C is a third video input, for a laptop or tablet that can send video over USB-C.
 - **Input lights**: green means a signal, amber means none, grey means not known yet. A **filled** light is live. A **ring** is what that input showed when it was last used or checked, because encoders report a signal only for the input they are using. Hover for details.
 - **Check inputs** tries HDMI 1, HDMI 2 and USB-C on the picked source, or on every source when none is picked, and then goes back to the input it was on. It takes about 20 seconds, and the screens showing that source lose the picture meanwhile, so it asks first.
@@ -104,7 +120,7 @@ A **preset** is a button at the top of the Route page that sends one source to t
 
 - **Make one**: pick a source and destinations on the Route page and click **New preset**, or click it with nothing picked and choose both in the box. Leave the name empty to name the button after its devices.
 - **Use one**: click its button. The result appears beside the Route button, as for any route. Only the preset you used last is highlighted and says **Live**, for as long as all its destinations are following its source.
-- **Arrange them**: drag a button onto another to move it there, or use **Move up** and **Move down** on the **Presets** page.
+- **Arrange them**: drag a button among the others, or use **Move up** and **Move down** on the **Presets** page.
 - **Change or delete one**: right-click its button, or use the **Presets** page.
 
 ![The Presets page: the list of presets with Route now, Edit and Delete](docs/images/presets.png)
@@ -165,7 +181,7 @@ dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --store 
 
 The application icon is drawn in code by `DesktopPreview --icon` (see `Icon.cs`). To change it, edit that drawing, run the command, and copy `app.ico` to `src/VisionaryRouter.Desktop/app.ico` and `icon-256.png` to `docs/images/icon.png`.
 
-The product version is set once, in `Directory.Build.props` (currently 1.2.0-beta.4).
+The product version is set once, in `Directory.Build.props` (currently 1.2.0-beta.5).
 
 The desktop UI is built in code: `Theme.xaml` holds the colours and control styles, `Ui.cs` the shared elements and dialogs, `RouterWindow.cs` the shell, `RouterWindow.Engine.cs` the connection to the routing engine, one `RouterWindow.<Page>.cs` per page (Route, Devices, Presets, Settings).
 

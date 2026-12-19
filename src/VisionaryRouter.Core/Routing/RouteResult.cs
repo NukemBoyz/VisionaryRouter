@@ -36,6 +36,12 @@ public sealed record RouteResult
     /// </summary>
     public bool? ReceivingVideo { get; init; }
 
+    /// <summary>4 or 5, when the decoder's model says.</summary>
+    public int? DecoderSeries { get; init; }
+
+    /// <summary>The decoder routes video, audio and USB separately, so this route may not reach its picture.</summary>
+    public bool Independent { get; init; }
+
     public bool Success => Status is RouteStatus.Verified or RouteStatus.Accepted;
 }
 
@@ -51,6 +57,9 @@ public sealed record RouteOperationResult
     public required string EncoderName { get; init; }
     public required string EncoderIp { get; init; }
     public required IReadOnlyList<RouteResult> Results { get; init; }
+
+    /// <summary>4 or 5, when the encoder's model says.</summary>
+    public int? EncoderSeries { get; init; }
 
     /// <summary>The input the encoder is on, such as HDMI1, when known.</summary>
     public string? EncoderInput { get; init; }
@@ -73,11 +82,15 @@ public sealed record RouteOperationResult
                 return $"{EncoderName} has no video signal{input}. Check that its source is on and plugged in, or try another input.";
             }
 
-            var dark = string.Join(", ", Results.Where(r => r.Verified && r.ReceivingVideo == false).Select(r => r.DecoderName));
-            if (dark.Length == 0) return null;
-            return SourceHasSignal == true
-                ? $"No video is reaching {dark}, although {EncoderName} has a signal. Check the network switch's multicast (IGMP) settings."
-                : $"No video is reaching {dark}.";
+            var displays = Results.Where(r => r.Verified && r.ReceivingVideo == false).ToList();
+            if (displays.Count == 0) return null;
+            var dark = string.Join(", ", displays.Select(r => r.DecoderName));
+            if (displays.Find(r => r.Independent) is { } separate)
+                return $"No video is reaching {dark}. {separate.DecoderName} is set to route video, audio and USB separately. Set it to Linked on its own web page.";
+            if (SourceHasSignal != true) return $"No video is reaching {dark}.";
+            return displays.Exists(r => r.DecoderSeries is { } series && EncoderSeries is { } own && series != own)
+                ? $"No video is reaching {dark}, although {EncoderName} has a signal. This mixes 4-Series and 5-Series units, which may not be able to share a stream."
+                : $"No video is reaching {dark}, although {EncoderName} has a signal. Check the network switch's multicast (IGMP) settings.";
         }
     }
 

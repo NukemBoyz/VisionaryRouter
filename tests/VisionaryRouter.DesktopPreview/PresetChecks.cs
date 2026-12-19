@@ -124,17 +124,49 @@ static class PresetChecks
         Check(await Until(() => Quick("Twin") != null && SaysLive(first) && !SaysLive("Twin")), "only the preset that was pressed is marked, not another with the same routes");
         Preview.Capture(window, "16-presets-on-route");
 
-        // What a drag ends with: the drop on another preset, which moves it there.
+        // Dragging, with the same steps the mouse handlers take.
         string Order() => string.Join(", ", bar.Children.OfType<Button>().Select(b => AutomationProperties.GetName(b)["Preset ".Length..].Split(':')[0]).Where(n => n == first || n is "Second" or "Twin"));
-        Guid IdOf(string name) => Preview.Get<List<Preset>>(window, "presets").Single(p => p.Name == name).Id;
         Check(Order() == $"{first}, Second, Twin", "presets start in the order they were made");
-        var target = Quick(first)!;
-        var drop = (DragEventArgs)Activator.CreateInstance(typeof(DragEventArgs), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, null,
-            [new DataObject("VisionaryRouter.preset", IdOf("Twin")), DragDropKeyStates.None, DragDropEffects.Move, target, new Point(5, 5)], null)!;
-        drop.RoutedEvent = DragDrop.DropEvent;
-        target.RaiseEvent(drop);
-        await Preview.Get<Func<Task>>(window, "pendingDrop")();
-        Check(await Until(() => Idle() && Order() == $"Twin, {first}, Second"), "dropping one on another moves it there");
+        Point Middle(Button card, Panel panel, double across = 0.5) => card.TranslatePoint(new Point(card.ActualWidth * across, card.ActualHeight / 2), panel);
+        Func<List<Guid>, Task> savePresets = order => (Task)window.GetType().GetMethod("SavePresetOrder", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(window, [order])!;
+        string Stored() => string.Join(", ", Preview.Get<List<Preset>>(window, "presets").Select(p => p.Name).Where(n => n == first || n is "Second" or "Twin"));
+        var twin = Quick("Twin")!;
+        window.DragStart(twin, bar, Middle(twin, bar), savePresets);
+        window.DragTo(Middle(Quick(first)!, bar, 0.25));
+        await Preview.Settle();
+        Check(Order() == $"Twin, {first}, Second" && Stored() == $"{first}, Second, Twin", "while dragging, the others make room at once and nothing is saved yet");
+        Check(twin.RenderTransform is System.Windows.Media.TranslateTransform && bar.Children.Contains(twin), "the dragged one follows the pointer");
+        window.DragCancel();
+        await Preview.Settle();
+        Check(Order() == $"{first}, Second, Twin", "giving up the drag puts everything back");
+        twin = Quick("Twin")!;
+        window.DragStart(twin, bar, Middle(twin, bar), savePresets);
+        window.DragTo(Middle(Quick(first)!, bar, 0.25));
+        await window.DragEnd();
+        Check(await Until(() => Idle() && Order() == $"Twin, {first}, Second" && Stored() == Order()), "letting go saves the new order");
+
+        // Cards: sources are in a column and destinations in rows of equal width.
+        foreach (var (name, type) in new[] { ("sources", "Encoder"), ("destinations", "Decoder") })
+        {
+            var panel = Preview.Get<Panel>(window, name);
+            List<Guid> Shown() => panel.Children.OfType<Button>().Select(b => (Guid)b.Tag).ToList();
+            var was = Shown();
+            Func<List<Guid>, Task> save = order => (Task)window.GetType().GetMethod("SaveDeviceOrder", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(window, [type, order])!;
+            var card = panel.Children.OfType<Button>().First();
+            var next = panel.Children.OfType<Button>().ElementAt(1);
+            window.DragStart(card, panel, Middle(card, panel), save);
+            window.DragTo(next.TranslatePoint(new Point(next.ActualWidth * 0.8, next.ActualHeight * 0.8), panel));
+            await Preview.Settle();
+            List<Guid> swapped = [was[1], was[0], .. was.Skip(2)];
+            Check(Shown().SequenceEqual(swapped), $"dragging the first of the {name} past the second moves it live");
+            if (real)
+            {
+                await window.DragEnd();
+                Check(await Until(() => Idle() && Shown().SequenceEqual(swapped) && Devices().Where(d => d.Type == type && d.Enabled).OrderBy(d => d.SortOrder).Select(d => d.Id).SequenceEqual(swapped)), $"the order of the {name} is saved");
+            }
+            else window.DragCancel();
+            await Preview.Settle();
+        }
         Click(Quick("Second")!);
         Check(await Until(() => Idle() && status.Text.StartsWith($"Second: {sources[1].Name} routed to 2 destinations")), "the other button routes the second source");
         if (real) Check(await Until(() => screens.All(s => Shows(s, sources[1])) && SaysLive("Second") && !SaysLive(first)), "both screens switched, and Live moved to the other button");

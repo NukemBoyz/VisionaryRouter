@@ -172,7 +172,7 @@ public sealed partial class RouterWindow
     /// <summary>Reads the device list and redraws when it changed. The timer calls this every few seconds.</summary>
     async Task Refresh()
     {
-        if (refreshing || busy || needsSignIn || dragging) return;
+        if (refreshing || busy || needsSignIn || drag != null) return;
         refreshing = true;
         try
         {

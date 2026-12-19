@@ -17,16 +17,17 @@ var devices = new List<SimulatedDeviceConfig>
         Name = "Lectern PC",
         Type = SimulatedDeviceType.Encoder,
         Address = "127.0.0.10",
-        Model = "E5100",
+        Model = "E5200",
         Serial = "SIM-ENC-001",
         MacAddress = "00:1B:44:11:3A:01"
     },
     new()
     {
+        // One HDMI input and no switch, unlike the other two.
         Name = "Teams PC",
         Type = SimulatedDeviceType.Encoder,
         Address = "127.0.0.11",
-        Model = "E5200",
+        Model = "E5100",
         Serial = "SIM-ENC-002",
         MacAddress = "00:1B:44:11:3A:02"
     },

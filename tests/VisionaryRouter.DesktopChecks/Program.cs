@@ -14,6 +14,9 @@ class Check {
  Assert(Edge("sources",0)==Edge("destinations",0)&&Edge("sources",1)==Edge("destinations",2)&&Edge("sources",0)!=Edge("sources",1)&&Edge("sources",2)==Edge("destinations",1)&&Edge("sources",2)!=Edge("sources",0),"a source and the destinations following it share a highlight, and each source has its own");
  Guid a=Guid.NewGuid(),b=Guid.NewGuid(),c=Guid.NewGuid();
  Assert(RouterWindow.Moved([a,b,c],a,c).SequenceEqual([b,c,a])&&RouterWindow.Moved([a,b,c],c,a).SequenceEqual([c,a,b])&&RouterWindow.Moved([a,b,c],b,b).SequenceEqual([a,b,c]),"moving an item puts it in the place it was dropped on");
+ Assert(RouterWindow.Merged([a,b,c],[c,a]).SequenceEqual([c,b,a]),"rearranging some cards leaves the hidden ones in place");
+ var single=Source(true);single.Inputs=["HDMI1"];
+ Assert(!single.HasInputSwitch&&single.LightFor("HDMI1") is ("Good",_,true),"an encoder with one input shows a live light and no switch");
  Set("connected",false);Render();Assert(Quick().All(b=>!b.IsEnabled),"preset buttons are off while disconnected");w.Close();
  Device Source(bool? signal,string state="Online")=>new(){Type="Encoder",OnlineState=state,VideoSignalPresent=signal,VideoTiming=signal==true?"3840×2160 30Hz":null};
  Assert(Source(true).SignalLight is ("Good","signal detected, 3840×2160 30Hz")&&Source(false).SignalLight is ("Warn","no signal"),"input light is green with a signal and amber without");

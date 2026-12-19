@@ -48,7 +48,12 @@ public sealed class Device
     public int SortOrder { get; set; }
     public string? Model { get; set; }
     public string? Firmware { get; set; }
+    public string? FirmwareAdvice { get; set; }
     public string? LastError { get; set; }
+
+    /// <summary>The video inputs this encoder has; every one of them when the engine does not say.</summary>
+    public List<string>? Inputs { get; set; } = ["HDMI1", "HDMI2", "USB-C"];
+    [System.Text.Json.Serialization.JsonIgnore] public bool HasInputSwitch => IsEncoder && Inputs is { Count: > 1 };
     public string? VideoInput { get; set; }
     public bool? VideoSignalPresent { get; set; }
     public string? VideoTiming { get; set; }
@@ -86,7 +91,7 @@ public sealed class Device
     public (string Brush, string Meaning, bool Live)? LightFor(string input)
     {
         if (SignalLight is not { } selected) return null;
-        if (input == VideoInput) return (selected.Brush, selected.Meaning, true);
+        if (input == VideoInput || !HasInputSwitch) return (selected.Brush, selected.Meaning, true);
         if (OtherInputs?.Find(i => i.Input == input) is not { } seen) return ("Faint", "not checked yet. Use Check inputs", false);
         var found = !seen.Present ? "no signal" : string.IsNullOrWhiteSpace(seen.Timing) ? "signal" : $"signal, {seen.Timing},";
         return (seen.Present ? "Good" : "Warn", $"{found} when last checked at {seen.CheckedUtc.ToLocalTime():t}", false);

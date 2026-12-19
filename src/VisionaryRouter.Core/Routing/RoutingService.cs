@@ -64,6 +64,7 @@ public sealed class RoutingService
             EncoderName = encoder.Name,
             EncoderIp = encoder.IpAddress,
             EncoderInput = encoder.VideoInput,
+            EncoderSeries = ModelCatalog.SeriesOf(encoder.Model),
             SourceHasSignal = await sourceSignal,
             Results = results
         };
@@ -183,7 +184,9 @@ public sealed class RoutingService
                     Commanded = true,
                     Verified = true,
                     ReportedEncoderIp = reported,
-                    ReceivingVideo = receiving
+                    ReceivingVideo = receiving,
+                    DecoderSeries = ModelCatalog.SeriesOf(decoder.Model),
+                    Independent = decoder.StreamLinked == false
                 };
             }
 

@@ -5,7 +5,7 @@
 #define OutputDir "..\..\artifacts"
 #endif
 #ifndef AppVersion
-#define AppVersion "1.2.0-beta.4"
+#define AppVersion "1.2.0-beta.5"
 #endif
 [Setup]
 AppId={{48BD5D52-8B29-4735-8BB1-D7F1243AE63F}

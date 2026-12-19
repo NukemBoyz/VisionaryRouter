@@ -144,7 +144,7 @@ public sealed partial class RouterWindow
         route.IsEnabled = connected && !busy && source != null && selected.Count > 0;
         destinationCount.Text = selected.Count == 0 ? "Pick one or more" : $"{selected.Count} selected";
         if (clearSelection != null) clearSelection.IsEnabled = !busy && (source != null || selected.Count > 0);
-        if (checkInputs != null) checkInputs.IsEnabled = connected && !busy && devices.Any(d => d.Enabled && d.IsEncoder && d.IsOnline);
+        if (checkInputs != null) checkInputs.IsEnabled = connected && !busy && devices.Any(d => d.Enabled && d.HasInputSwitch && d.IsOnline);
         if (selectAll != null) selectAll.Content = query.Length > 0 ? "Select all found" : "Select all";
 
         UpdateConnection();
@@ -197,16 +197,22 @@ public sealed partial class RouterWindow
     {
         // The input switch acts on the live encoder at once; it does not wait for Route.
         var inputs = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
-        var (segments, options) = Ui.Segments(Inputs.Select(i => i.Replace("HDMI", "HDMI ")).ToArray(), Array.IndexOf(Inputs, device.VideoInput), async index => await Switch(device, Inputs[index]));
-        foreach (var option in options) option.IsEnabled = connected && !busy && !device.IsOffline;
-        segments.ToolTip = "Switches this encoder's live input immediately";
-        for (var i = 0; i < Inputs.Length; i++)
-            if (device.LightFor(Inputs[i]) is { } light) Ui.AddLight(options[i], light.Brush, light.Meaning, light.Live);
+        var names = device.Inputs ?? [];
+        var (segments, options) = Ui.Segments(names.Select(i => i.Replace("HDMI", "HDMI ")).ToArray(), names.IndexOf(device.VideoInput ?? (names.Count == 1 ? names[0] : "")), async index => await Switch(device, names[index]));
+        foreach (var option in options)
+        {
+            option.IsEnabled = connected && !busy && !device.IsOffline;
+            // With one input there is nothing to switch: it only shows the light.
+            option.IsHitTestVisible = option.Focusable = device.HasInputSwitch;
+        }
+        segments.ToolTip = device.HasInputSwitch ? "Switches this encoder's live input immediately" : "This encoder has one input";
+        for (var i = 0; i < names.Count; i++)
+            if (device.LightFor(names[i]) is { } light) Ui.AddLight(options[i], light.Brush, light.Meaning, light.Live);
         inputs.Children.Add(segments);
 
         var card = Ui.DeviceTile(device, source == device.Id, IsRouted(device), () => { if (busy) return; source = source == device.Id ? null : device.Id; Render(); }, inputs);
         card.Margin = new Thickness(0, 0, 0, 6);
-        Arrange(card, device.Type, device.Id, (moved, to) => MoveDevice(device.Type, moved, to));
+        Arrange(card, device.Id, sources, order => SaveDeviceOrder(device.Type, order));
         System.Windows.Automation.AutomationProperties.SetName(card, device.Name + (source == device.Id ? " selected source" : " source"));
         return card;
     }
@@ -220,7 +226,7 @@ public sealed partial class RouterWindow
             Render();
         });
         System.Windows.Automation.AutomationProperties.SetName(card, device.Name + (selected.Contains(device.Id) ? " selected destination" : " destination"));
-        Arrange(card, device.Type, device.Id, (moved, to) => MoveDevice(device.Type, moved, to));
+        Arrange(card, device.Id, destinations, order => SaveDeviceOrder(device.Type, order));
         return card;
     }
 
@@ -240,7 +246,8 @@ public sealed partial class RouterWindow
     async Task CheckInputs()
     {
         if (!connected || busy) return;
-        var targets = devices.Where(d => d.Enabled && d.IsEncoder && d.IsOnline && (source == null || d.Id == source)).ToList();
+        if (devices.Find(d => d.Id == source) is { HasInputSwitch: false } single) { SetStatus($"{single.Name} has only one input. Its light is always live."); return; }
+        var targets = devices.Where(d => d.Enabled && d.HasInputSwitch && d.IsOnline && (source == null || d.Id == source)).ToList();
         if (targets.Count == 0) { SetStatus("That source is offline, so its inputs cannot be checked.", "Warn"); return; }
 
         var who = targets.Count == 1 ? targets[0].Name : $"All {targets.Count} online sources";

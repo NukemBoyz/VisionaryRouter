@@ -263,7 +263,7 @@ sealed class FakeEngine : HttpMessageHandler
     [
         Encoder(1, "Camera 1", "192.168.1.21", "Online", "HDMI1", 0),
         Encoder(2, "Podium Laptop", "192.168.1.22", "Online", "USB-C", 1),
-        Encoder(3, "Media Player", "192.168.1.23", "Offline", "HDMI2", 2),
+        Encoder(3, "Media Player", "192.168.1.23", "Offline", "HDMI1", 2),
         Decoder(11, "Lobby Left", "192.168.1.51", "Online", "Camera 1", "192.168.1.21", 0),
         Decoder(12, "Lobby Right", "192.168.1.52", "Online", "Camera 1", "192.168.1.21", 0),
         Decoder(13, "Main Hall Projector", "192.168.1.53", "Online", "Podium Laptop", "192.168.1.22", 1),
@@ -301,18 +301,21 @@ sealed class FakeEngine : HttpMessageHandler
     static readonly string Version = (typeof(RouterWindow).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
         .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "dev").Split('+')[0];
 
+    const string Advice = "Visionary lists 2.3.169 for the 4-Series. A unit updated to it cannot go back to an older version.";
+
     static Guid Id(int n) => new($"00000000-0000-0000-0000-{n:D12}");
     static object Encoder(int n, string name, string ip, string state, string input, int colour, bool signal = true) => new
     {
+        inputs = n == 3 ? ["HDMI1"] : new[] { "HDMI1", "HDMI2", "USB-C" },
         otherInputs = n == 3 ? [] : new[] { new { input = input == "HDMI2" ? "HDMI1" : "HDMI2", present = n == 1, timing = n == 1 ? "1920×1080 60Hz" : null, checkedUtc = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc) } },
         videoSignalPresent = signal, videoTiming = signal ? "3840×2160 30Hz" : "No signal",
         id = Id(n), name, type = "Encoder", ipAddress = ip, controlPort = 8000, enabled = true, onlineState = state, sortOrder = n,
-        model = "E4200", firmware = "5.6.0", videoInput = input, colorIndex = colour, lastError = state == "Offline" ? "No reply within 2 seconds" : null
+        model = n == 3 ? "E4100" : "E4200", firmware = "2.3.152", videoInput = input, colorIndex = colour, lastError = state == "Offline" ? "No reply within 2 seconds" : null
     };
     static object Decoder(int n, string name, string ip, string state, string? showing, string? encoderIp, int? colour) => new
     {
         id = Id(n), name, type = "Decoder", ipAddress = ip, controlPort = 8000, enabled = true, onlineState = state, sortOrder = n,
-        model = "D4200", firmware = "5.6.0", currentSourceName = showing, currentEncoderIp = encoderIp, routedSourceColorIndex = colour
+        model = "D4200", firmware = "2.3.152", firmwareAdvice = Advice, currentSourceName = showing, currentEncoderIp = encoderIp, routedSourceColorIndex = colour
     };
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

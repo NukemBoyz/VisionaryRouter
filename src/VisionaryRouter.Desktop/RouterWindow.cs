@@ -15,7 +15,6 @@ public sealed partial class RouterWindow : Window
 {
     const int PageSize = 12;
     static readonly Thickness PageMargin = new(14, 10, 14, 12);
-    static readonly string[] Inputs = ["HDMI1", "HDMI2", "USB-C"];
 
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(3) };
 
@@ -79,6 +78,13 @@ public sealed partial class RouterWindow : Window
             catch (Exception e) { SetStatus("Cannot connect to the routing engine: " + e.Message, "Bad"); UpdateConnection(); }
         };
         timer.Tick += async (_, _) => await Refresh();
+        PreviewKeyDown += (_, e) =>
+        {
+            if (drag is not { } d || e.Key != System.Windows.Input.Key.Escape) return;
+            e.Handled = true;
+            DragCancel();
+            d.Item.ReleaseMouseCapture();
+        };
         Closing += (_, e) =>
         {
             if (!checkingInputs) return;

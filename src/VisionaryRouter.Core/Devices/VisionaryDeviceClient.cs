@@ -291,6 +291,7 @@ public sealed class VisionaryDeviceClient
         device.FirmwareDate = response.Get(VisionaryKeys.UnitFirmwareDate) ?? device.FirmwareDate;
         device.StreamMode = response.Get(VisionaryKeys.StreamMode) ?? device.StreamMode;
         device.VideoInput = response.Get(VisionaryKeys.StreamVideo) ?? device.VideoInput;
+        if (bool.TryParse(response.Get(VisionaryKeys.StreamHostLinked), out var linked)) device.StreamLinked = linked;
 
         if (response.TryGet(VisionaryKeys.StreamHost, out var streamHost))
         {

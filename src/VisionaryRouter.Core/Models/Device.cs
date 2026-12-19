@@ -35,6 +35,9 @@ public sealed class Device
     public string? FirmwareDate { get; set; }
     public string? StreamMode { get; set; }
 
+    /// <summary>Decoders with independent routing: whether video, audio and USB are routed together. Null when not reported.</summary>
+    public bool? StreamLinked { get; set; }
+
     /// <summary>Encoders only: physical input currently feeding the AV stream.</summary>
     public string? VideoInput { get; set; }
     public bool? VideoSignalPresent { get; set; }
