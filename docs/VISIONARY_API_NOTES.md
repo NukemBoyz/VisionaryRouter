@@ -69,6 +69,12 @@ E4200 and DuetE-2 documentation defines `STREAM.VIDEO` values `AUTO`, `HDMI1`, `
 `USB-C`. The operator UI intentionally exposes the three fixed physical inputs and verifies a
 selection by querying `STREAM.VIDEO` after switching.
 
+`AUTO` follows `STREAM.VIDEO_PRIORITY` (1-6, the order in which the three inputs are tried). The HDMI loop-out has
+its own pair, `VIDEO.HDMI_OUT` and `VIDEO.HDMI_OUT_PRIORITY`, so it does not follow `STREAM.VIDEO`. API 2.x rev 37
+lists no key or query for a signal on an input that is not selected: `QUERY.VIDEO_TIMING` takes only `TRUE`, and on
+an encoder "Not Available" means no HDMI video. The same document says HTTP GET requires authentication. It states
+no such requirement for UDP, and tested 2.3.152 units answer UDP without a password.
+
 ## Volatility
 
 API changes are volatile unless explicitly saved. For routing that is exactly what we want,

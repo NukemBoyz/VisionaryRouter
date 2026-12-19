@@ -56,9 +56,6 @@ New-Item -ItemType Directory -Force $layout, $pri | Out-Null
 
 Write-Host "Publishing the app and engine..."
 & "$PSScriptRoot\publish-desktop.ps1" -Output $layout | Out-Null
-Get-ChildItem $layout -Recurse -Filter *.pdb | Remove-Item -Force
-Copy-Item "$root\LICENSE" $layout
-Copy-Item "$root\licenses" $layout -Recurse
 
 Write-Host "Drawing the logo images..."
 & dotnet run --project "$root\tests\VisionaryRouter.DesktopPreview" -c Release -- --msix-assets "$pri\Assets" | Out-Null

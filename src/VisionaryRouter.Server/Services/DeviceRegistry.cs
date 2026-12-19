@@ -103,6 +103,9 @@ public sealed class DeviceRegistry
         _store.Upsert(device);
     }
 
+    /// <summary>Forgets every device in memory, after the store has been cleared.</summary>
+    public void Clear() => _devices.Clear();
+
     public bool Remove(Guid id)
     {
         if (!_devices.TryRemove(id, out _))

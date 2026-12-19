@@ -73,7 +73,7 @@
     <Setter Property="BorderBrush" Value="#7A3A44"/>
     <Setter Property="Foreground" Value="#FFB3BA"/>
   </Style>
-  <!-- A device card or deck tile: the whole surface is the button. -->
+  <!-- A device card or a preset: the whole surface is the button. -->
   <Style x:Key="Tile" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
     <Setter Property="Background" Value="{StaticResource Surface}"/>
     <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
@@ -113,7 +113,7 @@
     </Setter>
   </Style>
 
-  <!-- One choice out of a few, shown side by side (device type, encoder input, deck size). -->
+  <!-- One choice out of a few, shown side by side (device type, encoder input). -->
   <Style x:Key="Segment" TargetType="RadioButton">
     <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
     <Setter Property="FontSize" Value="12"/>

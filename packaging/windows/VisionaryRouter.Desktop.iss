@@ -5,7 +5,7 @@
 #define OutputDir "..\..\artifacts"
 #endif
 #ifndef AppVersion
-#define AppVersion "1.2.0-beta.3"
+#define AppVersion "1.2.0-beta.4"
 #endif
 [Setup]
 AppId={{48BD5D52-8B29-4735-8BB1-D7F1243AE63F}
@@ -25,7 +25,8 @@ SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=..\..\src\VisionaryRouter.Desktop\app.ico
 UninstallDisplayIcon={app}\VisionaryRouter.Desktop.exe
-AppMutex=Local\VisionaryRouterDesktop
+; The second name is the one 1.2.0-beta.3 and earlier created by mistake; it lets an update notice them running.
+AppMutex=Local\VisionaryRouterDesktop,LocalVisionaryRouterDesktop
 CloseApplications=yes
 RestartApplications=no
 UsePreviousAppDir=yes

@@ -37,6 +37,12 @@ static class Preview
         }
         var live = args.Length > 0 && args[0] == "--live";
         if (live) args = args[1..];
+        var signIn = args.Length > 0 && args[0] == "--sign-in";
+        if (signIn) args = args[1..];
+        var presets = args.Length > 0 && args[0] == "--presets";
+        if (presets) args = args[1..];
+        var reset = args.Length > 0 && args[0] == "--reset";
+        if (reset) args = args[1..];
         output = Path.GetFullPath(args.Length > 0 ? args[0] : "preview");
         Directory.CreateDirectory(output);
         Ui.EnsureTheme();
@@ -44,7 +50,7 @@ static class Preview
         var exit = 0;
         app.Dispatcher.InvokeAsync(async () =>
         {
-            try { if (live) exit = await Live.Run(output); else if (store) await StoreShots.Run(); else await RenderAll(); }
+            try { if (live) exit = await Live.Run(output); else if (signIn) exit = await SignIn.Run(); else if (presets) exit = await PresetChecks.Run(); else if (reset) exit = await ResetChecks.Run(); else if (store) await StoreShots.Run(); else await RenderAll(); }
             catch (Exception e) { Console.Error.WriteLine(e); exit = 1; }
             app.Shutdown();
         });
@@ -105,11 +111,11 @@ static class Preview
         await Settle();
         Capture(window, "07-devices-selected");
 
-        await window.Navigate("saved");
+        await window.Navigate("presets");
         await Settle();
         foreach (var list in FindAll<System.Windows.Controls.ListBox>(window)) list.SelectedIndex = 0;
         await Settle();
-        Capture(window, "08-groups-presets");
+        Capture(window, "08-presets");
 
         await window.Navigate("settings");
         await Settle();
@@ -118,22 +124,12 @@ static class Preview
         window.DeviceDialog(null); await Dialogs("10-dialog-add-device");
         window.DeviceDialog(devices[1]); await Dialogs("11-dialog-edit-device");
         window.Login(); await Dialogs("12-dialog-sign-in");
+        window.PresetDialog(Get<List<Preset>>(window, "presets")[0]); await Dialogs("15-dialog-preset");
         Ui.Confirm(window, "Stop video everywhere?", "Every enabled decoder stops showing its current source. This cannot be undone, but a preset can put the routes back.", "Stop all video", danger: true);
         await Dialogs("13-dialog-confirm");
         Ui.Notice(window, "Scan finished", "Scanned 254 addresses on 192.168.1.0/24.\n2 devices answered:\n•  Stage Left · Decoder · 192.168.1.61 — Added\n•  Camera 3 · Encoder · 192.168.1.23 — Already known", "Good");
         await Dialogs("14-dialog-notice");
 
-        // Deck mode, sharing nothing with the window above.
-        Guid? source = devices[1].Id;
-        var targets = new HashSet<Guid>(devices.Where(d => d.Type == "Decoder").Skip(1).Take(2).Select(d => d.Id));
-        DeckState State() => new(devices, source, targets, true, false, "");
-        var deck = new DeckWindow(State, id => source = id, id => { if (!targets.Add(id)) targets.Remove(id); }, _ => { }, () => Task.CompletedTask);
-        await Show(deck);
-        Capture(deck, "15-deck");
-        deck.Width = 300; deck.Height = 300;
-        await Settle();
-        Capture(deck, "16-deck-narrow");
-        deck.Close();
         window.Close();
 
         // First run: no devices at all.
@@ -150,6 +146,18 @@ static class Preview
         await Show(down);
         Capture(down, "19-route-disconnected");
         down.Close();
+
+        // A source with no video signal: marked on its card, and said after routing it.
+        var dark = new RouterWindow(new FakeEngine { NoSignal = true });
+        await Show(dark);
+        var rack = Get<List<Device>>(dark, "devices");
+        Set(dark, "source", (Guid?)rack[1].Id);
+        foreach (var d in rack.Where(d => d.Type == "Decoder").Take(2)) Get<HashSet<Guid>>(dark, "selected").Add(d.Id);
+        Call(dark, "Render");
+        Get<System.Windows.Controls.Button>(dark, "route").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        await Settle();
+        Capture(dark, "20-route-no-signal");
+        dark.Close();
     }
 
     internal static async Task Show(Window window)
@@ -215,6 +223,39 @@ static class Preview
 sealed class FakeEngine : HttpMessageHandler
 {
     public bool Empty, Down;
+    /// <summary>The second source has no video signal, and routing it says so.</summary>
+    public bool NoSignal;
+    /// <summary>When set, every call without this administrator password is refused, as the real engine does.</summary>
+    public string? Password;
+    /// <summary>Keep the presets that are saved, starting with none, instead of showing fixed ones.</summary>
+    public bool Remembers;
+    readonly Dictionary<string, List<Dictionary<string, object>>> remembered = new() { ["presets"] = [] };
+
+    object? Remember(HttpRequestMessage request)
+    {
+        var path = request.RequestUri!.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries); // api, groups, id, recall
+        if (!Remembers || path.Length < 2 || !remembered.TryGetValue(path[1], out var items)) return null;
+        if (path.Length == 3 && path[2] == "order")
+        {
+            var order = JsonSerializer.Deserialize<JsonElement>(request.Content!.ReadAsStringAsync().Result).GetProperty("presetIds").EnumerateArray().Select(i => i.GetGuid().ToString()).ToList();
+            items.Sort((a, b) => order.IndexOf(a["id"].ToString()!).CompareTo(order.IndexOf(b["id"].ToString()!)));
+            return items;
+        }
+        if (path.Length == 4) foreach (var each in items) each["active"] = each["id"].ToString() == path[2];
+        if (path.Length == 4) return new { successCount = ((JsonElement)items.Single(i => i["id"].ToString() == path[2])["routes"]).GetArrayLength(), failureCount = 0 };
+        if (request.Method == HttpMethod.Delete) return new { removed = items.RemoveAll(i => i["id"].ToString() == path[2]) };
+        if (request.Method != HttpMethod.Post && request.Method != HttpMethod.Put) return items;
+        var item = JsonSerializer.Deserialize<Dictionary<string, object>>(request.Content!.ReadAsStringAsync().Result)!;
+        if (request.Method == HttpMethod.Put)
+        {
+            item["id"] = path[2];
+            items[items.FindIndex(i => i["id"].ToString() == path[2])] = item;
+            return item;
+        }
+        item["id"] = Guid.NewGuid();
+        items.Add(item);
+        return item;
+    }
     /// <summary>Use the fuller set of devices and a settled engine, for the Store screenshots.</summary>
     public bool Store;
 
@@ -231,6 +272,8 @@ sealed class FakeEngine : HttpMessageHandler
         Decoder(16, "Foyer Confidence Monitor With A Long Name", "192.168.1.56", "Online", null, "192.168.1.99", null),
         Decoder(17, "Cafe", "192.168.1.57", "Online", null, null, null),
     ];
+
+    static readonly object[] NoSignalDevices = [Devices[0], Encoder(2, "Podium Laptop", "192.168.1.22", "Online", "USB-C", 1, signal: false), .. Devices[2..]];
 
     /// <summary>A fuller venue for the Store screenshots: five sources and twelve screens (one page), with realistic names.</summary>
     static readonly object[] StoreDevices =
@@ -259,8 +302,10 @@ sealed class FakeEngine : HttpMessageHandler
         .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "dev").Split('+')[0];
 
     static Guid Id(int n) => new($"00000000-0000-0000-0000-{n:D12}");
-    static object Encoder(int n, string name, string ip, string state, string input, int colour) => new
+    static object Encoder(int n, string name, string ip, string state, string input, int colour, bool signal = true) => new
     {
+        otherInputs = n == 3 ? [] : new[] { new { input = input == "HDMI2" ? "HDMI1" : "HDMI2", present = n == 1, timing = n == 1 ? "1920×1080 60Hz" : null, checkedUtc = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc) } },
+        videoSignalPresent = signal, videoTiming = signal ? "3840×2160 30Hz" : "No signal",
         id = Id(n), name, type = "Encoder", ipAddress = ip, controlPort = 8000, enabled = true, onlineState = state, sortOrder = n,
         model = "E4200", firmware = "5.6.0", videoInput = input, colorIndex = colour, lastError = state == "Offline" ? "No reply within 2 seconds" : null
     };
@@ -273,10 +318,17 @@ sealed class FakeEngine : HttpMessageHandler
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         if (Down) throw new HttpRequestException("No connection could be made because the target machine actively refused it.");
-        var devices = Empty ? [] : Store ? StoreDevices : Devices;
-        object body = request.RequestUri!.AbsolutePath switch
+        if (Password != null && request.Headers.Authorization?.Parameter != Convert.ToBase64String(Encoding.UTF8.GetBytes("admin:" + Password)))
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("Authentication required") });
+        var devices = Empty ? [] : Store ? StoreDevices : NoSignal ? NoSignalDevices : Devices;
+        object body = Remember(request) ?? request.RequestUri!.AbsolutePath switch
         {
             "/api/devices" => devices,
+            "/api/routes" => new
+            {
+                successCount = 2, failureCount = 0, results = Array.Empty<object>(),
+                warning = NoSignal ? "Podium Laptop has no video signal on USB-C. Check that its source is on and plugged in, or try another input." : null
+            },
             "/api/system/status" => new
             {
                 version = Version, webPort = 8088, databasePath = @"C:\ProgramData\VisionaryRouter\router.db",
@@ -301,12 +353,13 @@ sealed class FakeEngine : HttpMessageHandler
                 new { id = Id(203), name = "Training day", routes = new[] { 17, 18 }.Select(d => new { decoderId = Id(d), encoderId = Id(3) }).ToArray() },
             } : new object[]
             {
-                new { id = Id(201), name = "Doors open", routes = new[] { new { decoderId = Id(11), encoderId = Id(3) }, new { decoderId = Id(12), encoderId = Id(3) } } },
-                new { id = Id(202), name = "Keynote", routes = new[] { new { decoderId = Id(11), encoderId = Id(1) }, new { decoderId = Id(13), encoderId = Id(2) }, new { decoderId = Id(14), encoderId = Id(2) } } },
+                new { id = Id(201), name = "Doors open", active = true, routes = new[] { 11, 12 }.Select(d => new { decoderId = Id(d), encoderId = Id(1) }).ToArray() },
+                new { id = Id(202), name = "Keynote", routes = new[] { 11, 12, 13, 14 }.Select(d => new { decoderId = Id(d), encoderId = Id(2) }).ToArray() },
+                new { id = Id(203), name = "Cafe", routes = new[] { new { decoderId = Id(17), encoderId = Id(1) } } },
             },
             "/api/network/settings" => new
             {
-                webPort = 8088, restartRequired = !Store,
+                webPort = 8088, restartRequired = !Store, passwordConfigured = !Store,
                 interfaces = new[]
                 {
                     new { id = "a", name = "Ethernet", address = Store ? "10.10.1.199" : "192.168.1.199", selected = true },

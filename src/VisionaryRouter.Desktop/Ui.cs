@@ -38,6 +38,14 @@ static class Ui
     public static Brush SourceColour(int? index) =>
         index is null ? Hex("#6B7684") : Hex(SourcePalette[(int)(index.Value % SourcePalette.Length + SourcePalette.Length) % SourcePalette.Length]);
 
+    /// <summary>A dark version of a colour, for the background of something highlighted in it.</summary>
+    public static Brush Tint(Brush brush)
+    {
+        Color colour = ((SolidColorBrush)brush).Color, under = ((SolidColorBrush)B("Surface")).Color;
+        static byte Mix(byte top, byte bottom) => (byte)(bottom + (top - bottom) * 0.24);
+        return new SolidColorBrush(Color.FromRgb(Mix(colour.R, under.R), Mix(colour.G, under.G), Mix(colour.B, under.B)));
+    }
+
     public static string Plural(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 
     /// <summary>Applies the window-level look, including a dark title bar on Windows 10/11.</summary>
@@ -132,6 +140,20 @@ static class Ui
         return (frame, options);
     }
 
+    /// <summary>Adds a small light to a segment, after its label: filled when live, a ring when remembered.</summary>
+    public static void AddLight(RadioButton option, string brush, string meaning, bool live)
+    {
+        var label = (string)option.Content;
+        // The negative margin puts the light in the button's own padding, so all three inputs still fit in the smallest window.
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-6, 0, -6, 0) };
+        row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+        // The ring keeps the light visible against the blue of the selected segment.
+        row.Children.Add(new Ellipse { Width = 9, Height = 9, Fill = live ? B(brush) : Brushes.Transparent, Stroke = B(live ? "Bg" : brush), StrokeThickness = live ? 1 : 2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 1, 0, 0) });
+        option.Content = row;
+        option.ToolTip = $"{label}: {meaning}";
+        System.Windows.Automation.AutomationProperties.SetName(option, $"{label}, {meaning}");
+    }
+
     static Brush StateBrush(Device device) => B(!device.Enabled ? "Faint" : device.OnlineState switch { "Online" => "Good", "Offline" => "Bad", _ => "Faint" });
 
     /// <summary>What a decoder is playing: the reported source, else what this router last sent it.</summary>
@@ -146,7 +168,9 @@ static class Ui
     static string Details(Device device) =>
         $"{device.Name}\n{(string.IsNullOrEmpty(device.OnlineState) ? "Unknown" : device.OnlineState)} · {device.IpAddress}" +
         (string.IsNullOrWhiteSpace(device.Model) ? "" : $" · {device.Model}") +
-        (device.IsDecoder ? $"\nShowing: {Showing(device).Text}" : "");
+        (device.IsDecoder ? $"\nShowing: {Showing(device).Text}" : "") +
+        (device.HasNoSignal ? "\nNo video signal on its input. Check that the source is on and plugged in, or try another input." : "") +
+        "\nDrag to rearrange.";
 
     static Border CheckBadge(double size) => new()
     {
@@ -159,9 +183,14 @@ static class Ui
     /// source colour: an encoder's own, or for a decoder the colour of the source it is showing.
     /// The IP address and model are in the tooltip, to keep the card small.
     /// </summary>
-    public static Button DeviceTile(Device device, bool selected, Action click, UIElement? extra = null)
+    /// <remarks>
+    /// Two separate signs: the source's colour over the whole card means it is part of a route
+    /// that is up, and a white outline with a tick means it is picked for the next one.
+    /// </remarks>
+    public static Button DeviceTile(Device device, bool selected, bool routed, Action click, UIElement? extra = null)
     {
         var encoder = device.IsEncoder;
+        var colour = SourceColour(encoder ? device.ColorIndex : device.RoutedSourceColorIndex);
         var body = new StackPanel { Margin = new Thickness(9, 6, 8, 7) };
 
         var top = new DockPanel();
@@ -172,9 +201,10 @@ static class Ui
             DockPanel.SetDock(badge, Dock.Right);
             top.Children.Add(badge);
         }
-        if (!device.IsOnline)
+        if (!device.IsOnline || device.HasNoSignal)
         {
-            var word = Text(string.IsNullOrEmpty(device.OnlineState) ? "Unknown" : device.OnlineState, 11, device.IsOffline ? "Bad" : "Faint");
+            var word = device.HasNoSignal ? Text("No signal", 11, "Warn")
+                : Text(string.IsNullOrEmpty(device.OnlineState) ? "Unknown" : device.OnlineState, 11, device.IsOffline ? "Bad" : "Faint");
             word.VerticalAlignment = VerticalAlignment.Center;
             word.Margin = new Thickness(6, 0, 0, 0);
             DockPanel.SetDock(word, Dock.Right);
@@ -205,89 +235,60 @@ static class Ui
         }
         if (extra != null) body.Children.Add(extra);
 
-        var edge = selected ? 2 : 1;
+        var edge = selected || routed ? 2 : 1;
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(4 + edge) });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.Children.Add(new Border
         {
-            Background = SourceColour(encoder ? device.ColorIndex : device.RoutedSourceColorIndex),
+            Background = colour,
             CornerRadius = new CornerRadius(5, 0, 0, 5), Margin = new Thickness(edge, edge, 0, edge)
         });
         Grid.SetColumn(body, 1);
         grid.Children.Add(body);
 
         var tile = new Button { Style = S("Tile"), Content = grid, ToolTip = Details(device) };
-        if (selected)
-        {
-            tile.Background = B("AccentTint");
-            tile.BorderBrush = B("Accent");
-            tile.BorderThickness = new Thickness(2);
-        }
+        tile.BorderThickness = new Thickness(edge);
+        if (routed) { tile.Background = Tint(colour); tile.BorderBrush = colour; }
+        else if (selected) tile.Background = B("Raised");
+        if (selected) tile.BorderBrush = B("Text");
         tile.Click += (_, _) => click();
         return tile;
     }
 
-    /// <summary>
-    /// A deck button: just the name, with a top bar in the source colour. Destinations in the
-    /// two larger sizes also name the source they are playing. Size is 0 (S), 1 (M) or 2 (L).
-    /// </summary>
-    public static Button DeckButton(Device device, bool selected, int size, Action click)
+    /// <summary>A one-click preset: its name, what it routes, and the source colour down the edge.</summary>
+    public static Button PresetButton(string name, string detail, Brush stripe, bool live, Action click)
     {
-        var encoder = device.IsEncoder;
-        var edge = selected ? 2 : 1;
-        var layout = new DockPanel();
-        var bar = new Border
+        var words = new StackPanel { Margin = new Thickness(9, 5, 10, 6) };
+        var top = new DockPanel();
+        if (live)
         {
-            Height = size == 0 ? 3 : 4, Background = SourceColour(encoder ? device.ColorIndex : device.RoutedSourceColorIndex),
-            CornerRadius = new CornerRadius(5, 5, 0, 0), Margin = new Thickness(edge, edge, edge, 0)
-        };
-        DockPanel.SetDock(bar, Dock.Top);
-        layout.Children.Add(bar);
+            var word = Text("Live", 11, "Good", bold: true);
+            word.VerticalAlignment = VerticalAlignment.Center;
+            word.Margin = new Thickness(10, 0, 0, 0);
+            DockPanel.SetDock(word, Dock.Right);
+            top.Children.Add(word);
+        }
+        var title = Text(name, 13, bold: true);
+        title.TextWrapping = TextWrapping.NoWrap;
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        top.Children.Add(title);
+        words.Children.Add(top);
+        var line = Text(detail, 11, "Muted");
+        line.TextWrapping = TextWrapping.NoWrap;
+        line.TextTrimming = TextTrimming.CharacterEllipsis;
+        words.Children.Add(line);
 
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(selected ? 16 : 6, 1, selected ? 16 : 6, 3) };
-        var name = Text(device.Name, size == 0 ? 12 : size == 1 ? 13 : 15, bold: true);
-        name.TextAlignment = TextAlignment.Center;
-        name.TextTrimming = TextTrimming.CharacterEllipsis;
-        // Two lines of name only when there is no second line (source or Offline) under it.
-        name.TextWrapping = size > 0 && encoder && !device.IsOffline ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        name.MaxHeight = name.FontSize * 2.7;
-        if (device.IsOffline) name.Opacity = 0.6;
-        words.Children.Add(name);
-        if (device.IsOffline)
-        {
-            var offline = Text("Offline", size == 2 ? 11.5 : 10.5, "Bad");
-            offline.TextAlignment = TextAlignment.Center;
-            words.Children.Add(offline);
-        }
-        else if (!encoder && size > 0)
-        {
-            var (text, known) = Showing(device);
-            var showing = Text(text, size == 2 ? 11.5 : 10.5, known ? "Muted" : "Faint");
-            showing.TextAlignment = TextAlignment.Center;
-            showing.TextWrapping = TextWrapping.NoWrap;
-            showing.TextTrimming = TextTrimming.CharacterEllipsis;
-            words.Children.Add(showing);
-        }
         var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(5) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.Children.Add(new Border { Background = stripe, CornerRadius = new CornerRadius(5, 0, 0, 5), Margin = new Thickness(1, 1, 0, 1) });
+        Grid.SetColumn(words, 1);
         grid.Children.Add(words);
-        if (selected)
-        {
-            var badge = CheckBadge(size == 0 ? 12 : 14);
-            badge.HorizontalAlignment = HorizontalAlignment.Right;
-            badge.VerticalAlignment = VerticalAlignment.Top;
-            badge.Margin = new Thickness(0, 2, 4, 0);
-            grid.Children.Add(badge);
-        }
-        layout.Children.Add(grid);
 
-        var button = new Button { Style = S("Tile"), Content = layout, ToolTip = Details(device), Height = size == 0 ? 36 : size == 1 ? 50 : 66 };
-        if (selected)
-        {
-            button.Background = B("AccentTint");
-            button.BorderBrush = B("Accent");
-            button.BorderThickness = new Thickness(2);
-        }
+        var button = new Button { Style = S("Tile"), Content = grid, MinWidth = 120, MaxWidth = 240, Margin = new Thickness(0, 0, 6, 6) };
+        if (live) { button.Background = Tint(stripe); button.BorderBrush = stripe; }
+        System.Windows.Automation.AutomationProperties.SetName(button, $"Preset {name}: {detail}{(live ? ", live" : "")}");
         button.Click += (_, _) => click();
         return button;
     }

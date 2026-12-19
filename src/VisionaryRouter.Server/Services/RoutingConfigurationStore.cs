@@ -12,6 +12,7 @@ public sealed class RoutingConfigurationStore
 {
     private const string GroupsKey = "DecoderGroups";
     private const string PresetsKey = "RoutePresets";
+    private const string ActivePresetKey = "ActivePreset";
     private readonly DeviceStore _store;
     private readonly Lock _gate = new();
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -43,6 +44,39 @@ public sealed class RoutingConfigurationStore
             Save(PresetsKey, items);
             return item;
         }
+    }
+
+    /// <summary>Changes a preset where it stands in the list. Null when it no longer exists.</summary>
+    public RoutePreset? UpdatePreset(Guid id, string name, PresetRoute[] routes)
+    {
+        lock (_gate)
+        {
+            var items = Load<RoutePreset>(PresetsKey).ToList();
+            var index = items.FindIndex(x => x.Id == id);
+            if (index < 0) return null;
+            items[index] = new RoutePreset(id, name.Trim(), routes.DistinctBy(r => r.DecoderId).ToArray());
+            Save(PresetsKey, items);
+            return items[index];
+        }
+    }
+
+    /// <summary>Puts the presets in this order. False, changing nothing, unless it names every preset exactly once.</summary>
+    public bool ReorderPresets(Guid[] ids)
+    {
+        lock (_gate)
+        {
+            var items = Load<RoutePreset>(PresetsKey).ToDictionary(x => x.Id);
+            if (ids.Length != items.Count || !ids.ToHashSet().SetEquals(items.Keys)) return false;
+            Save(PresetsKey, ids.Select(id => items[id]).ToList());
+            return true;
+        }
+    }
+
+    /// <summary>The preset used last. Whether the displays still show it is for the decoders to say.</summary>
+    public Guid? ActivePreset
+    {
+        get => Guid.TryParse(_store.GetSetting(ActivePresetKey), out var id) ? id : null;
+        set => _store.SetSetting(ActivePresetKey, value?.ToString() ?? "");
     }
 
     public bool DeleteGroup(Guid id) => Delete<DecoderGroup>(GroupsKey, x => x.Id == id);

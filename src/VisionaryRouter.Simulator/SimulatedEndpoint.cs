@@ -120,7 +120,10 @@ public sealed class SimulatedEndpoint
             // connection state rather than being a constant. That is what lets the router tell
             // "set to a source" apart from "actually receiving a picture" - the distinction the
             // wedged-decoder case turns on.
-            var timing = _config.Type == SimulatedDeviceType.Encoder || IsReceiving()
+            // Nothing is plugged into a simulated encoder's USB-C input, so choosing it shows
+            // what the router does about a source with no signal.
+            var hasVideo = _config.Type == SimulatedDeviceType.Encoder ? _streamVideo != "USB-C" : IsReceiving();
+            var timing = hasVideo
                 ? "Timing Table: [1920]X[1080] [60]Hz"
                 : "Not Available";
 

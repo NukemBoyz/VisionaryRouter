@@ -209,6 +209,38 @@ public sealed class DeviceStore
         command.ExecuteNonQuery();
     }
 
+    public void DeleteSetting(string key)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM Settings WHERE Key = $key";
+        command.Parameters.AddWithValue("$key", key);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>Writes a complete copy of the database to a new file. Fails if the file exists.</summary>
+    public void BackupTo(string path)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "VACUUM INTO $path";
+        command.Parameters.AddWithValue("$path", path);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>Deletes every device and every setting but one, all or nothing.</summary>
+    public void ClearAll(string keepSettings)
+    {
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "DELETE FROM Devices; DELETE FROM Settings WHERE Key <> $keep;";
+        command.Parameters.AddWithValue("$keep", keepSettings);
+        command.ExecuteNonQuery();
+        transaction.Commit();
+    }
+
     private SqliteConnection Open()
     {
         var connection = new SqliteConnection(_connectionString);

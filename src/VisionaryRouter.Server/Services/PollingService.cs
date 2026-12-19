@@ -9,7 +9,7 @@ public sealed class PollingOptions
     public TimeSpan RoutePollInterval { get; set; } = TimeSpan.FromSeconds(3);
 
     /// <summary>How often every endpoint gets a liveness check.</summary>
-    public TimeSpan HeartbeatInterval { get; set; } = TimeSpan.FromSeconds(10);
+    public TimeSpan HeartbeatInterval { get; set; } = TimeSpan.FromSeconds(5);
 
     /// <summary>Endpoints contacted at once. Keeps a large system from being hammered.</summary>
     public int MaxConcurrency { get; set; } = 8;
@@ -176,6 +176,9 @@ public sealed class PollingService : BackgroundService
                 var previousInput = device.VideoInput;
                 var previousSignal = device.VideoSignalPresent;
                 var previousTiming = device.VideoTiming;
+
+                // While the input is being switched or checked, what it reports is only passing through.
+                if (device.InputChanging) return;
 
                 if (device.Type == DeviceType.Encoder)
                 {

@@ -19,6 +19,9 @@ public sealed partial class RouterWindow
     HttpClient http;
     Process? owned;
 
+    /// <summary>The engine answers but wants its administrator password. Polling stops until someone signs in.</summary>
+    bool needsSignIn;
+
     HttpClient NewClient(Uri? address)
     {
         var client = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
@@ -87,8 +90,16 @@ public sealed partial class RouterWindow
         {
             SetPort();
             using var response = await http.GetAsync("/api/system/status");
-            if (response.StatusCode == HttpStatusCode.Unauthorized) { Login(); return true; }
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                needsSignIn = true;
+                connected = false;
+                Render();
+                Login();
+                return true;
+            }
             if (!response.IsSuccessStatusCode) return false;
+            needsSignIn = false;
             if (!mustBeOurs) return true;
             using var identity = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             if (!identity.RootElement.TryGetProperty("deviceCount", out _)) throw new IOException("The configured port is used by another application.");
@@ -97,6 +108,18 @@ public sealed partial class RouterWindow
         catch (HttpRequestException) { return false; }
     }
 
+    /// <summary>Connects again, asking for the password when it is needed, and reopens a page that was waiting for that.</summary>
+    /// <param name="first">Something to do before connecting, such as stopping the old engine.</param>
+    async Task Reconnect(Func<Task>? first = null)
+    {
+        await Run(async () => { if (first != null) await first(); await Connect(); });
+        if (host.Content != routePage && (needsSignIn || host.Content is SignInPage)) await Navigate(CurrentPage);
+    }
+
+    /// <summary>
+    /// Asks for the administrator password and checks it with the engine before closing, so a
+    /// typing mistake is reported here. Closing the box leaves <see cref="needsSignIn"/> set.
+    /// </summary>
     internal void Login()
     {
         var (window, body, footer) = Ui.Dialog(this, "Sign in", 340);
@@ -106,10 +129,40 @@ public sealed partial class RouterWindow
         body.Children.Add(Ui.FieldLabel("Administrator password"));
         var password = new System.Windows.Controls.PasswordBox();
         body.Children.Add(password);
-        var signIn = Ui.FooterButton(footer, "Sign in", () =>
+        var problem = Ui.Text("", 12, "Bad");
+        problem.Margin = new System.Windows.Thickness(0, 8, 0, 0);
+        problem.Visibility = System.Windows.Visibility.Collapsed;
+        body.Children.Add(problem);
+        void Explain(string text)
         {
-            http.DefaultRequestHeaders.Authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("admin:" + password.Password)));
-            window.Close();
+            problem.Text = text;
+            problem.Visibility = System.Windows.Visibility.Visible;
+            password.Clear();
+            password.Focus();
+        }
+
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+        Ui.FooterButton(footer, "Cancel", window.Close).IsCancel = true;
+        System.Windows.Controls.Button signIn = null!;
+        signIn = Ui.FooterButton(footer, "Sign in", async () =>
+        {
+            if (password.Password.Length == 0) { Explain("Enter the password."); return; }
+            signIn.IsEnabled = false;
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, "/api/system/status");
+                request.Headers.Authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("admin:" + password.Password)));
+                using var response = await http.SendAsync(request);
+                if (closed) return;
+                if (response.StatusCode == HttpStatusCode.Unauthorized) { Explain("That password is not right. Try again."); return; }
+                if (!response.IsSuccessStatusCode) { Explain("The routing engine could not check the password. Try again."); return; }
+                http.DefaultRequestHeaders.Authorization = request.Headers.Authorization;
+                needsSignIn = false;
+                window.Close();
+            }
+            catch (Exception e) { if (!closed) Explain("The routing engine did not answer: " + e.Message); }
+            finally { signIn.IsEnabled = true; }
         }, "Primary");
         signIn.IsDefault = true;
         window.Loaded += (_, _) => password.Focus();
@@ -119,22 +172,33 @@ public sealed partial class RouterWindow
     /// <summary>Reads the device list and redraws when it changed. The timer calls this every few seconds.</summary>
     async Task Refresh()
     {
-        if (refreshing || busy) return;
+        if (refreshing || busy || needsSignIn || dragging) return;
         refreshing = true;
         try
         {
             var next = await http.GetFromJsonAsync<List<Device>>("/api/devices") ?? [];
-            var signature = JsonSerializer.Serialize(next);
+            var nextPresets = await http.GetFromJsonAsync<List<Preset>>("/api/presets") ?? [];
+            var signature = JsonSerializer.Serialize(next) + JsonSerializer.Serialize(nextPresets);
             if (signature == lastSnapshot && connected) return;
             lastSnapshot = signature;
             if (!connected && status.Text.StartsWith("Connection lost", StringComparison.Ordinal)) SetStatus(null);
             connected = true;
             devices = next;
+            presets = nextPresets;
             foreach (var decoder in devices.Where(d => d.IsDecoder && !string.IsNullOrWhiteSpace(d.AssignedEncoderIp)))
                 decoder.AssignedSourceName = devices.FirstOrDefault(e => e.IsEncoder && e.IpAddress == decoder.AssignedEncoderIp)?.Name;
             selected.RemoveWhere(id => !devices.Any(d => d.Id == id && d.Enabled));
             if (!devices.Any(d => d.Id == source && d.Enabled)) source = null;
             Render();
+        }
+        catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            // Say so on the page instead of opening a dialog over whatever the person is doing.
+            needsSignIn = true;
+            connected = false;
+            SetStatus(null);
+            Render();
+            if (host.Content != routePage) await Navigate(CurrentPage);
         }
         catch (Exception e)
         {

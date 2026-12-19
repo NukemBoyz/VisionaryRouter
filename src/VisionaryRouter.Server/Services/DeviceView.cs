@@ -2,6 +2,8 @@ using VisionaryRouter.Core.Models;
 
 namespace VisionaryRouter.Server.Services;
 
+public sealed record InputSignalView(string Input, bool Present, string? Timing, DateTime CheckedUtc);
+
 /// <summary>
 /// What the browser sees. Kept separate from <see cref="Device"/> so the wire shape is
 /// deliberate rather than whatever the domain model happens to look like today.
@@ -24,6 +26,9 @@ public sealed record DeviceView
     public string? VideoInput { get; init; }
     public bool? VideoSignalPresent { get; init; }
     public string? VideoTiming { get; init; }
+
+    /// <summary>Encoders only: what the inputs that are not selected showed when last used or checked.</summary>
+    public IReadOnlyList<InputSignalView>? OtherInputs { get; init; }
     public int SortOrder { get; init; }
     public string? LastError { get; init; }
     public DateTime? LastSeenUtc { get; init; }
@@ -74,6 +79,9 @@ public sealed record DeviceView
         VideoInput = device.VideoInput,
         VideoSignalPresent = device.VideoSignalPresent,
         VideoTiming = device.VideoTiming,
+        OtherInputs = device.Type != DeviceType.Encoder ? null : device.InputSignals
+            .Where(s => s.Key != device.VideoInput).OrderBy(s => s.Key, StringComparer.Ordinal)
+            .Select(s => new InputSignalView(s.Key, s.Value.Present, s.Value.Timing, s.Value.CheckedUtc)).ToList(),
         SortOrder = device.SortOrder,
         LastError = device.LastError,
         LastSeenUtc = device.LastSeenUtc,

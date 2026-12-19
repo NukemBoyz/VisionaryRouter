@@ -502,3 +502,111 @@ At the end of each meaningful work session:
   portable package.
 - `dotnet test VisionaryRouter.slnx --configuration Release` — 97 passed, 0 failed, 0 skipped.
 - Inno Setup 6.7.3 compilation succeeded. The resulting installer is approximately 44 MB.
+
+### 2026-12-18 — desktop installer fixes
+
+- The desktop app created the mutex `LocalVisionaryRouterDesktop` (missing backslash) while the installer
+  looked for `Local\VisionaryRouterDesktop`, so Setup and the uninstaller could not tell it was running.
+  The app now uses the intended name. The installer checks both names, so it also notices beta.3 and earlier.
+- `scripts/publish-desktop.ps1` now puts `LICENSE` and `licenses\` in the package and leaves out `.pdb` files and
+  `appsettings.Development.json`. `package-msix.ps1` relied on its own copies of those steps; they were removed there.
+- Checked on one Windows 11 PC (Smart App Control off): 97 engine tests and 13 desktop checks pass. Setup refuses to
+  run while the fixed app or beta.3 is open; the uninstaller refuses while the app is open. Install, update over the
+  top, uninstall (saved data kept) and reinstall all work without administrator rights.
+- The installed app scanned, added and routed simulated devices. Not tested on hardware. The version is still
+  1.2.0-beta.3, so raise it before releasing this build.
+
+### 2026-12-18 — desktop sign-in fix
+
+- Found in live use: with an administrator password set, the sign-in box closed without checking the password. After
+  a typing mistake or a closed box the app only showed "Engine not connected" and raw 401 errors.
+- The box now checks the password with the engine, reports a wrong one and stays open. While signed out, the top bar
+  says "Sign in needed" and every page offers **Sign in**. Polling pauses until then and never opens a box by itself.
+- `DesktopPreview --sign-in` checks this against `FakeEngine`, or against the engine running on the PC when
+  `VISIONARY_TEST_PASSWORD` is set. 18 checks pass with `FakeEngine` and 14 with the real packaged engine; 97 engine tests and 13 desktop checks pass.
+- Bench, read-only status queries: E4200 `192.168.0.16`, DuetE-2 `.17`, D4200 `.18` and `.19` all answered (2.3.152),
+  and the installed app had found and saved all four by scanning.
+
+### 2026-12-18 — warn when there is no video
+
+- Found on the bench: six decoder switches verified while both encoders reported `VIDEO.TIMING=Not Available` on HDMI1,
+  so the screens stayed blank. The engine logged that, but the app said "All confirmed".
+- Routing now also reads the encoder's signal. The route and preset results carry a `warning` that names a source
+  without a signal, or the displays no video reaches. The desktop shows it instead of "All confirmed".
+- A switched decoder gets up to about 5 s to lock on before it is reported, and no wait when the source has no signal.
+- Encoders that are online without a signal say **No signal** on the Route page and in Deck mode. Changing the input
+  makes the signal unknown until the next heartbeat, so the old input's state is not shown for the new one.
+- The simulator's encoders have nothing on USB-C, to try this without hardware.
+- 101 engine tests (4 new), 13 desktop checks and 18 sign-in checks pass. Not yet seen on hardware with a live source.
+
+### 2026-12-18 — input lights, and the first live picture
+
+- Live result: with a laptop on the DuetE-2's (`.17`) HDMI2 input and that input selected, the encoder reported
+  3840x2160 30Hz and both D4200 decoders reported receiving it. The operator confirmed the picture on Decoder-2.
+  The blank screens before that came from the source being on another input and encoder than the ones selected.
+- The selected input on an encoder card has a light: green for a signal, amber for none, grey while unknown. The API
+  cannot report a signal on an input that is not selected (see `docs/VISIONARY_API_NOTES.md`), so those have no light.
+- The no-signal warning now also suggests another input. Encoders are checked every 5 s instead of 10 s.
+- 101 engine tests, 15 desktop checks and 18 sign-in checks pass. USB-C video has not been tried on hardware.
+
+### 2026-12-18 — every input has a light, Check inputs, and saving groups
+
+- Every input on an encoder card has a light. Filled is live (the selected input). A ring is what that input showed when
+  last used or checked. Compared on the E4200: `QUERY.ALL` is identical with and without a signal, and
+  `QUERY.AUDIO_INFO` and `QUERY.LINK_INFO` say nothing about inputs, so there is no live reading for the others.
+- **Check inputs** (`POST /api/devices/{id}/check-inputs`, `InputCheckService`) tries each input and goes back. It
+  interrupts the picture, so it asks first. It refuses an encoder on AUTO, which cannot be put back, allows one change
+  at a time, is not cancelled with the request, and reports a failure to return. The app cannot be closed while it runs.
+- Groups could not be saved after routing: they used the Route page's picks, which every route clears. Destinations
+  are now ticked on the Groups & presets page, and the page lists the routes a preset will save.
+- `DesktopPreview --saved` clicks through groups and presets, against `FakeEngine` or, with `VISIONARY_TEST_SIMULATOR`
+  set, against the running engine if every saved device is on a loopback address.
+- 106 engine tests, 16 desktop checks, 18 sign-in checks and 11 group and preset checks pass. Check inputs has not been
+  run on hardware.
+
+### 2026-12-18 — the process ends with the main window
+
+- Seen once in live use: the window was closed and the engine had stopped, but `VisionaryRouter.Desktop.exe` stayed, with
+  no window and an idle message loop. It held the mutex, so reopening would have said "Already open" and Setup refused.
+  The trigger is unknown: closing normally, with the sign-in box open, and with the deck open all ended the old build.
+- `Program.cs` now sets `ShutdownMode.OnMainWindowClose`, so a leftover window object can no longer keep the process.
+- On the packaged engine with simulated devices: Check inputs, a switch refused meanwhile, and saving, using, recalling
+  and deleting a group and a preset all pass, including reading the recalled routes back from the decoders.
+
+### 2026-12-18 — presets are buttons; groups and Deck mode are gone
+
+- At the owner's request. A preset is one source and its destinations, shown as a button at the top of the Route page.
+  One click routes it, without asking. **New preset** starts from what is picked. Right-click edits, as does the new
+  Presets page. A button says Live while every destination reports following its source.
+- Engine: `PUT /api/presets/{id}` edits in place, and recall now returns a result per decoder. Presets saved earlier
+  with several sources still work; editing one makes it use a single source.
+- Removed from the desktop: `DeckWindow.cs`, the Groups & presets page, their document and pictures. The group API and
+  the browser UI that uses it are unchanged, so saved groups stay in the database but the desktop does not show them.
+- `DesktopPreview --presets` replaces `--saved`. 108 engine tests, 11 desktop checks (the 8 for the deck are gone), 18
+  sign-in checks and 14 preset checks pass. Presets have not been pressed on hardware.
+
+### 2026-12-19 — presets confirmed on hardware
+
+- Installed on the owner's PC and tried with the E4200, DuetE-2 and two D4200 units: the owner reports that the preset
+  buttons switch the real screens. Before that, all 16 preset checks passed on the packaged engine with the simulator.
+- Still to confirm on hardware: Stop video followed by the same source (the 2026-09-14 fix), Check inputs, USB-C video.
+
+### 2026-12-19 — arranging, route colours, clearing the password, starting from scratch
+
+- Presets, sources and destinations can be dragged onto one another to arrange them (`RouterWindow.Arrange.cs`). The
+  Presets page also has Move up and Move down. New: `POST /api/presets/order`.
+- A source and every destination reported as following it are highlighted in the source's colour. Being picked is now a
+  white outline and a tick, so the two can be seen at once.
+- Only the preset used last is marked Live, while its routes hold. The engine remembers which (`ActivePreset`).
+- **Clear password** (`DELETE /api/network/password`) also switches network access off, because the engine refuses to
+  serve other devices without a password. **Clear everything** (`POST /api/system/reset`) copies the database to
+  `router-backup-<time>.db` beside it, then removes all devices and settings. Both restart the engine, and both refuse
+  when the password or network access comes from the engine's configuration.
+- `DesktopPreview --reset` drives both on an engine it starts itself, and only with a temporary data folder.
+- 111 engine tests, 13 desktop checks, 18 sign-in checks and 20 preset checks pass, and on the packaged engine 13 reset
+  checks and all preset checks. The tests raise the drop itself; a drag with a real mouse has not been tested.
+
+### 2026-12-19 — version 1.2.0-beta.4
+
+- Covers everything from 2026-12-18 and 19 above. Pushed to `main`; no release or tag was made, so the README's
+  download links still point to beta.3. The two installer scripts and `publish-windows.ps1` carry the version too.

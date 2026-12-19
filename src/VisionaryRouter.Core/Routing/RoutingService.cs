@@ -38,12 +38,18 @@ public sealed class RoutingService
 
         using var gate = new SemaphoreSlim(_options.MaxConcurrency, _options.MaxConcurrency);
 
+        // Asked alongside the routes, so it costs no time. A source with no signal is the
+        // commonest reason for a correct route and a black display.
+        var sourceSignal = decoders.Any(d => d.Enabled)
+            ? _client.ReadVideoSignalAsync(encoder, cancellationToken)
+            : Task.FromResult<bool?>(null);
+
         var tasks = decoders.Select(async decoder =>
         {
             await gate.WaitAsync(cancellationToken);
             try
             {
-                return await RouteOneAsync(encoder, decoder, cancellationToken);
+                return await RouteOneAsync(encoder, decoder, sourceSignal, cancellationToken);
             }
             finally
             {
@@ -57,6 +63,8 @@ public sealed class RoutingService
         {
             EncoderName = encoder.Name,
             EncoderIp = encoder.IpAddress,
+            EncoderInput = encoder.VideoInput,
+            SourceHasSignal = await sourceSignal,
             Results = results
         };
 
@@ -91,7 +99,8 @@ public sealed class RoutingService
         };
     }
 
-    private async Task<RouteResult> RouteOneAsync(Device encoder, Device decoder, CancellationToken cancellationToken)
+    private async Task<RouteResult> RouteOneAsync(
+        Device encoder, Device decoder, Task<bool?> sourceSignal, CancellationToken cancellationToken)
     {
         if (!decoder.Enabled)
         {
@@ -148,7 +157,7 @@ public sealed class RoutingService
                 // STREAM.HOST only says what the decoder is set to. Ask whether video is
                 // actually arriving, because the two can disagree - that disagreement is the
                 // whole reason this check exists.
-                var receiving = await _client.IsReceivingVideoAsync(decoder, cancellationToken);
+                var receiving = await AwaitVideoAsync(decoder, sourceSignal, cancellationToken);
 
                 if (receiving == false)
                 {
@@ -233,6 +242,17 @@ public sealed class RoutingService
         }
 
         await SendAndAwaitHostAsync(decoder, encoderIp, cancellationToken);
+    }
+
+    /// <summary>Gives a switched decoder time to lock on to the stream before saying no video is arriving.</summary>
+    private async Task<bool?> AwaitVideoAsync(Device decoder, Task<bool?> sourceSignal, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var receiving = await _client.IsReceivingVideoAsync(decoder, cancellationToken);
+            if (receiving != false || attempt >= _options.VideoArrivalAttempts || await sourceSignal == false) return receiving;
+            await Task.Delay(_options.VideoArrivalInterval, cancellationToken);
+        }
     }
 
     /// <summary>Sends a route and waits until the decoder reports that address, or gives up.</summary>

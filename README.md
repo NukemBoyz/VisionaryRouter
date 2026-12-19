@@ -6,7 +6,7 @@ A Windows desktop control panel for routing Visionary AV-over-IP encoders to one
 
 **[Download the installer (Setup.exe)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.3/VisionaryRouter-Setup-win-x64-unsigned.exe)** · **[Download the portable version (.zip)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.3/VisionaryRouter-Windows-x64.zip)** · [All releases](https://github.com/NukemBoyz/VisionaryRouter/releases)
 
-> **Preview release (1.2.0-beta.3).** It is unsigned, so Windows may warn about it or block it, and it has not yet been tested with real encoders and decoders. See [Preview validation](#preview-validation).
+> **Preview.** The downloads are 1.2.0-beta.3. This page describes 1.2.0-beta.4, which is in the source but not released yet: one-click presets, input lights and **Check inputs** are new in it, and Deck mode and groups are gone. Both are unsigned, so Windows may warn about them or block them. See [Preview validation](#preview-validation).
 
 The screenshots on this page use example devices.
 
@@ -15,8 +15,7 @@ The screenshots on this page use example devices.
 - [Install and run](#install-and-run)
 - [First-time setup: add your devices](#first-time-setup-add-your-devices)
 - [Route video](#route-video)
-- [Deck mode](#deck-mode)
-- [Groups and presets](#groups-and-presets)
+- [Presets](#presets)
 - [Settings](#settings)
 - [If something goes wrong](#if-something-goes-wrong)
 - [Build from source](#build-from-source)
@@ -86,35 +85,31 @@ The result appears beside the Route button. Routes are checked against the devic
 Reading the cards:
 
 - **Dot**: green is online, red is offline, grey is not yet known.
-- **Colour**: each source has its own colour. The stripe and the second line on a destination show which source it is playing.
-- **Tick**: the card is selected.
-- **HDMI 1 / HDMI 2 / USB-C** on a source switches that encoder's input **immediately**. It does not wait for Route.
+- **No signal** on a source: the encoder is online, but nothing is arriving on its selected input, so routing it shows no picture. Check that its source is on and plugged in.
+- **Colour**: each source has its own colour. While a route is up, the source and every destination following it are highlighted in that colour, so two routes at once are two colours.
+- **White outline and tick**: the card is picked for the next route.
+- **Order**: drag a card onto another to move it there.
+- **HDMI 1 / HDMI 2 / USB-C** on a source switches that encoder's input **immediately**. It does not wait for Route. USB-C is a third video input, for a laptop or tablet that can send video over USB-C.
+- **Input lights**: green means a signal, amber means none, grey means not known yet. A **filled** light is live. A **ring** is what that input showed when it was last used or checked, because encoders report a signal only for the input they are using. Hover for details.
+- **Check inputs** tries HDMI 1, HDMI 2 and USB-C on the picked source, or on every source when none is picked, and then goes back to the input it was on. It takes about 20 seconds, and the screens showing that source lose the picture meanwhile, so it asks first.
 - Hover a card for its IP address and model.
 
 **Search** filters both columns by name or IP address. Large systems show 12 sources and 12 destinations per page, and selections are kept as you change page.
 
 The window works down to 620×420, so it can share a screen with other apps.
 
-## Deck mode
+## Presets
 
-Click **Deck mode** at the top right for a small button panel in its own window, meant to sit in a corner of the screen during a show.
+A **preset** is a button at the top of the Route page that sends one source to the destinations you chose for it. One click routes it, without asking.
 
-<img src="docs/images/deck.png" alt="Deck mode: a small panel of source and destination buttons with a Route bar" width="444">
+- **Make one**: pick a source and destinations on the Route page and click **New preset**, or click it with nothing picked and choose both in the box. Leave the name empty to name the button after its devices.
+- **Use one**: click its button. The result appears beside the Route button, as for any route. Only the preset you used last is highlighted and says **Live**, for as long as all its destinations are following its source.
+- **Arrange them**: drag a button onto another to move it there, or use **Move up** and **Move down** on the **Presets** page.
+- **Change or delete one**: right-click its button, or use the **Presets** page.
 
-- It works the same way: one source, one or more destinations, then the **Route** bar.
-- **S / M / L** sets the button size. **Pin** keeps the deck above other windows.
-- The deck and the main window share one selection, so a change in either shows in both.
-- The deck has no input switch. It routes whatever input the encoder is on; switch inputs in the main window.
-- It resizes down to 300×240.
+![The Presets page: the list of presets with Route now, Edit and Delete](docs/images/presets.png)
 
-## Groups and presets
-
-![The Groups & presets page: destination groups on the left and routing presets on the right](docs/images/groups-presets.png)
-
-- A **group** is a set of destinations you often pick together, such as every lobby screen. Pick the destinations on the Route page, come to this page, type a name and click **Save group**. Later, select the group and click **Use group**: its destinations are selected on the Route page, ready for you to pick a source and press Route.
-- A **preset** remembers which source every destination is showing right now. Type a name and click **Save preset**. **Recall** switches every destination in the preset back to its saved source, after asking you to confirm.
-
-Deleting a group or preset does not change what the screens are showing.
+A preset does not remember which input (HDMI 1, HDMI 2 or USB-C) the source was on. Deleting a preset does not change what the screens are showing.
 
 ## Settings
 
@@ -122,7 +117,9 @@ Deleting a group or preset does not change what the screens are showing.
 
 - **Routing engine**: version, address, device counts and where the saved data is, with **Reconnect** and **Restart engine**.
 - **Network access**: lets a browser or control system elsewhere on the network use this router. Choose the port and the network adapters, set an administrator password, then restart the engine. It uses HTTP Basic sign-in, so use it only on a trusted control network. Windows Firewall rules are managed separately.
+- **Administrator password**: protects the router when other devices can use it, and is only needed for that. Once set, this app asks for it too when it opens. It is not the password of the encoders and decoders. **Clear password** removes it and switches network access off.
 - **Stop all video**: clears the route on every enabled decoder, after asking you to confirm.
+- **Start from scratch**: **Clear everything** removes every device, preset and setting from the app, including the password, after asking you to confirm. It keeps a backup copy beside the saved data and does not change the encoders and decoders.
 
 Saved devices and settings are kept outside the app folder, normally in `C:\ProgramData\VisionaryRouter`, with a per-user fallback when that folder cannot be used.
 
@@ -133,21 +130,16 @@ Saved devices and settings are kept outside the app folder, normally in `C:\Prog
 | **Engine not connected** | Click **Reconnect** on the Route page. If it stays red in the portable version, check that the `server` folder is still next to `VisionaryRouter.Desktop.exe`. |
 | Every device is **Offline** | The PC and the devices are probably on different networks. Compare the PC's address with the devices' addresses, then use **Test connection** on one device. |
 | The scan finds nothing | Check the subnet in the scan box matches the devices, for example `192.168.0.0/24` rather than `192.168.1.0/24`. |
+| Route says a source **has no video signal** | The route was made, but the encoder has nothing to send. Wake or turn on the source, check its cable, and try the other inputs (HDMI 1, HDMI 2, USB-C) until the light turns green. A computer can show the encoder as a second monitor even when another input is selected. Check too that the cable goes to this encoder and not another one. |
+| Route says **no video is reaching** a destination | The source has a signal, but it is not getting through the network. Check the switch's multicast settings: IGMP snooping needs an IGMP querier. |
 | Route reports a destination as **not confirmed** | That decoder did not answer in time. Check its power and network, then route again. |
 | **Already open** | Only one copy runs at a time. Switch to the window that is already open. |
-| The app asks for a password | Network access was set up with an administrator password in Settings. Enter that password. |
+| The app asks for a password, or says **Sign in needed** | An administrator password was set in Settings. Click **Sign in** and enter that password. A wrong password is reported in the box. |
 
 ## Preview validation
 
-Last run 2026-12-16 on a Windows 11 PC with the .NET SDK 10.0.400, for 1.2.0-beta.3, with no devices connected (the offline renders were last run on 2026-12-15, after the refactor and before the icon was added):
-
-- The Release build succeeds with no warnings.
-- All 97 engine tests pass. They use a fake transport and send nothing on the network.
-- All 13 desktop checks pass: 5 for the main window and 8 for Deck mode. The main-window checks exercise 10,000 synthetic devices while rendering at most 24 routing cards. This is a UI check, not a hardware capacity claim.
-- Every page and dialog was rendered offline from made-up devices and reviewed as an image (19 renders).
-- A live click-through (`DesktopPreview --live`, 21 checks) passed against the running engine with four saved devices, all unreachable: selecting on the Route page and in Deck mode, search, the Devices table and dialogs, Test connection, saving and using a group, and Settings. It does not route, clear routes, switch inputs or edit devices.
-- Routing against real encoders and decoders from the desktop and Deck mode remains unverified.
-- On an earlier development PC, Windows Application Control blocked the Deck checks and 17 of the engine tests. That did not happen in this run.
+- The engine tests, desktop checks and click-throughs listed under [Build from source](#build-from-source) use a fake engine or the bundled simulator. They are software checks, not hardware validation. `HANDOFF.md` records the latest results.
+- Tried on 2026-12-18 and 19 with an E4200, a DuetE-2 and two D4200 units on firmware 2.3.152: scanning, routing, presets and signal detection worked, with a picture on the screens. Stopping video and routing the same source again, **Check inputs** and USB-C video have not yet been confirmed on hardware.
 
 ## Build from source
 
@@ -159,6 +151,8 @@ dotnet test tests/VisionaryRouter.Tests -c Release
 dotnet run --project tests/VisionaryRouter.DesktopChecks -c Release
 dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- artifacts/preview
 dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --live artifacts/preview
+dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --sign-in artifacts/preview
+dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --presets artifacts/preview
 dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --icon artifacts/icon
 dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --store artifacts/store-screenshots
 ./scripts/publish-desktop.ps1
@@ -167,17 +161,17 @@ dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --store 
 
 `package-msix.ps1` builds the Microsoft Store package; see [Microsoft Store packaging](docs/MICROSOFT-STORE.md).
 
-`DesktopPreview` writes a PNG of every page and dialog, drawn from made-up devices. It replaces the app's HTTP layer, so it never reaches the engine, the network or hardware. Use it to look at a UI change before running the app. With `--live` it instead drives the real window, off screen, against the engine already running on the PC (start the desktop app first). That mode saves and deletes one group named "UI test group" and sends one test-connection query to the first saved device; it changes nothing else.
+`DesktopPreview` writes a PNG of every page and dialog, drawn from made-up devices. It replaces the app's HTTP layer, so it never reaches the engine, the network or hardware. Use it to look at a UI change before running the app. With `--live` it instead drives the real window, off screen, against the engine already running on the PC (start the desktop app first). That mode sends one test-connection query to the first saved device and changes nothing that is saved. `--sign-in` and `--presets` click through signing in and presets against a fake engine.
 
 The application icon is drawn in code by `DesktopPreview --icon` (see `Icon.cs`). To change it, edit that drawing, run the command, and copy `app.ico` to `src/VisionaryRouter.Desktop/app.ico` and `icon-256.png` to `docs/images/icon.png`.
 
-The product version is set once, in `Directory.Build.props` (currently 1.2.0-beta.3).
+The product version is set once, in `Directory.Build.props` (currently 1.2.0-beta.4).
 
-The desktop UI is built in code: `Theme.xaml` holds the colours and control styles, `Ui.cs` the shared elements and dialogs, `RouterWindow.cs` the shell, `RouterWindow.Engine.cs` the connection to the routing engine, one `RouterWindow.<Page>.cs` per page (Route, Devices, Saved, Settings), and `DeckWindow.cs` Deck mode.
+The desktop UI is built in code: `Theme.xaml` holds the colours and control styles, `Ui.cs` the shared elements and dialogs, `RouterWindow.cs` the shell, `RouterWindow.Engine.cs` the connection to the routing engine, one `RouterWindow.<Page>.cs` per page (Route, Devices, Presets, Settings).
 
 The desktop uses WPF and a bundled local routing engine. The browser surface is disabled in desktop packages. No account or cloud service is needed to operate the router.
 
-See [Microsoft Store packaging](docs/MICROSOFT-STORE.md), [privacy policy](docs/PRIVACY.md), [Deck mode](docs/DECK-MODE.txt), [release/signing plans](docs/RELEASE-DISTRIBUTION.txt), and [legacy server/protocol documentation](docs/LEGACY-SERVER.md).
+See [Microsoft Store packaging](docs/MICROSOFT-STORE.md), [privacy policy](docs/PRIVACY.md), [release/signing plans](docs/RELEASE-DISTRIBUTION.txt), and [legacy server/protocol documentation](docs/LEGACY-SERVER.md).
 
 ## License
 

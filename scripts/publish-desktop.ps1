@@ -10,3 +10,12 @@ $config = Get-Content $configFile -Raw | ConvertFrom-Json
 $config.Router.OpenBrowserOnStart = $false
 $config.Router | Add-Member -NotePropertyName DesktopOnly -NotePropertyValue $true -Force
 $config | ConvertTo-Json -Depth 8 | Set-Content $configFile
+
+# The licences ship with every build: installer, portable zip and Store package.
+Copy-Item "$root\LICENSE" $Output -Force
+New-Item -ItemType Directory -Force "$Output\licenses" | Out-Null
+Copy-Item "$root\licenses\*" "$Output\licenses" -Force
+
+# Development leftovers that users do not need.
+Get-ChildItem $Output -Recurse -Filter *.pdb | Remove-Item -Force
+Remove-Item "$Output\server\appsettings.Development.json" -Force -ErrorAction SilentlyContinue

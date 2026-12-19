@@ -36,7 +36,10 @@ public sealed partial class RouterWindow
         DockPanel.SetDock(bottom, Dock.Bottom);
         layout.Children.Add(bottom);
 
-        // Top: search and paging.
+        // Top: the preset buttons, then search and paging.
+        var quick = BuildPresetBar();
+        DockPanel.SetDock(quick, Dock.Top);
+        layout.Children.Add(quick);
         var tools = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
         var search = new TextBox { Width = 220, Tag = "Search by name or IP address" };
         search.TextChanged += (_, _) => { query = search.Text.Trim(); page = 0; Render(); };
@@ -64,7 +67,10 @@ public sealed partial class RouterWindow
         columns.ColumnDefinitions.Add(new ColumnDefinition());
 
         var left = new DockPanel();
-        var sourceHeading = StepHeading("1", "Source", Ui.Muted("Pick one"));
+        checkInputs = Ui.Button("Check inputs", async () => await CheckInputs(), "Ghost");
+        checkInputs.MinHeight = 24;
+        checkInputs.ToolTip = "Try HDMI 1, HDMI 2 and USB-C on the picked source, or on every source when none is picked, to see which have a signal";
+        var sourceHeading = StepHeading("1", "Source", Ui.Muted("Pick one"), checkInputs);
         DockPanel.SetDock(sourceHeading, Dock.Top);
         left.Children.Add(sourceHeading);
         left.Children.Add(new ScrollViewer { Content = sources, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
@@ -114,7 +120,7 @@ public sealed partial class RouterWindow
 
     void FitDestinations() => Ui.FitTiles(destinations, destinationScroll.ViewportWidth > 0 ? destinationScroll.ViewportWidth : destinationScroll.ActualWidth, 160);
 
-    /// <summary>Redraws the Route page from the current state, then lets Deck mode and the open page follow.</summary>
+    /// <summary>Redraws the Route page from the current state, then lets the open page follow.</summary>
     void Render()
     {
         UpdatePages();
@@ -138,10 +144,11 @@ public sealed partial class RouterWindow
         route.IsEnabled = connected && !busy && source != null && selected.Count > 0;
         destinationCount.Text = selected.Count == 0 ? "Pick one or more" : $"{selected.Count} selected";
         if (clearSelection != null) clearSelection.IsEnabled = !busy && (source != null || selected.Count > 0);
+        if (checkInputs != null) checkInputs.IsEnabled = connected && !busy && devices.Any(d => d.Enabled && d.IsEncoder && d.IsOnline);
         if (selectAll != null) selectAll.Content = query.Length > 0 ? "Select all found" : "Select all";
 
         UpdateConnection();
-        deck?.UpdateState();
+        DrawPresetBar();
         pageRefresh?.Invoke();
     }
 
@@ -151,11 +158,11 @@ public sealed partial class RouterWindow
         if (!connected)
         {
             if (role != "source") return box;
-            box.Children.Add(Ui.Text("Not connected to the routing engine", 13, bold: true));
-            var waiting = Ui.Muted("Devices appear here once the engine on this PC answers.", 12);
+            box.Children.Add(Ui.Text(needsSignIn ? "Sign in to see your devices" : "Not connected to the routing engine", 13, bold: true));
+            var waiting = Ui.Muted(needsSignIn ? "This routing engine is protected by an administrator password." : "Devices appear here once the engine on this PC answers.", 12);
             waiting.Margin = new Thickness(0, 2, 0, 8);
             box.Children.Add(waiting);
-            var reconnect = Ui.Button("Reconnect", async () => await Run(Connect));
+            var reconnect = Ui.Button(needsSignIn ? "Sign in" : "Reconnect", async () => await Reconnect(), needsSignIn ? "Primary" : null);
             reconnect.HorizontalAlignment = HorizontalAlignment.Left;
             box.Children.Add(reconnect);
             return box;
@@ -176,30 +183,44 @@ public sealed partial class RouterWindow
         return box;
     }
 
+    /// <summary>
+    /// Part of a route that is up: a decoder that reports following one of our sources, or a
+    /// source with such a decoder. Both are drawn in the source's colour, so they read as a set.
+    /// </summary>
+    bool IsRouted(Device device)
+    {
+        static bool Follows(Device screen, Device from) => screen.Enabled && screen.IsDecoder && screen.IsOnline && screen.CurrentEncoderIp == from.IpAddress;
+        return device.IsEncoder ? devices.Any(d => Follows(d, device)) : devices.Any(d => d.IsEncoder && Follows(device, d));
+    }
+
     Button SourceCard(Device device)
     {
         // The input switch acts on the live encoder at once; it does not wait for Route.
         var inputs = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
         var (segments, options) = Ui.Segments(Inputs.Select(i => i.Replace("HDMI", "HDMI ")).ToArray(), Array.IndexOf(Inputs, device.VideoInput), async index => await Switch(device, Inputs[index]));
         foreach (var option in options) option.IsEnabled = connected && !busy && !device.IsOffline;
-        segments.ToolTip = "Input: switches this encoder's live input immediately";
+        segments.ToolTip = "Switches this encoder's live input immediately";
+        for (var i = 0; i < Inputs.Length; i++)
+            if (device.LightFor(Inputs[i]) is { } light) Ui.AddLight(options[i], light.Brush, light.Meaning, light.Live);
         inputs.Children.Add(segments);
 
-        var card = Ui.DeviceTile(device, source == device.Id, () => { if (busy) return; source = source == device.Id ? null : device.Id; Render(); }, inputs);
+        var card = Ui.DeviceTile(device, source == device.Id, IsRouted(device), () => { if (busy) return; source = source == device.Id ? null : device.Id; Render(); }, inputs);
         card.Margin = new Thickness(0, 0, 0, 6);
+        Arrange(card, device.Type, device.Id, (moved, to) => MoveDevice(device.Type, moved, to));
         System.Windows.Automation.AutomationProperties.SetName(card, device.Name + (source == device.Id ? " selected source" : " source"));
         return card;
     }
 
     Button DestinationCard(Device device)
     {
-        var card = Ui.DeviceTile(device, selected.Contains(device.Id), () =>
+        var card = Ui.DeviceTile(device, selected.Contains(device.Id), IsRouted(device), () =>
         {
             if (busy) return;
             if (!selected.Add(device.Id)) selected.Remove(device.Id);
             Render();
         });
         System.Windows.Automation.AutomationProperties.SetName(card, device.Name + (selected.Contains(device.Id) ? " selected destination" : " destination"));
+        Arrange(card, device.Type, device.Id, (moved, to) => MoveDevice(device.Type, moved, to));
         return card;
     }
 
@@ -215,6 +236,54 @@ public sealed partial class RouterWindow
         }, quiet: true);
     }
 
+    /// <summary>Has the engine try every input on the picked source, or on all of them, after asking.</summary>
+    async Task CheckInputs()
+    {
+        if (!connected || busy) return;
+        var targets = devices.Where(d => d.Enabled && d.IsEncoder && d.IsOnline && (source == null || d.Id == source)).ToList();
+        if (targets.Count == 0) { SetStatus("That source is offline, so its inputs cannot be checked.", "Warn"); return; }
+
+        var who = targets.Count == 1 ? targets[0].Name : $"All {targets.Count} online sources";
+        var screens = devices.Count(d => d.Enabled && d.IsDecoder && targets.Any(t => t.IpAddress == d.CurrentEncoderIp));
+        var message = $"{who} will switch to each input in turn and then back. This takes about 20 seconds." +
+            (screens == 0 ? "" : $" {Ui.Plural(screens, "destination")} will lose the picture until it finishes.");
+        if (!Ui.Confirm(this, "Check every input?", message, "Check inputs")) return;
+
+        checkingInputs = true;
+        try
+        {
+            await Run(async () =>
+            {
+                SetStatus("Checking inputs. Please keep the app open…");
+                var answers = await Task.WhenAll(targets.Select(async target =>
+                {
+                    try { return DescribeInputs(target.Name, await Post($"/api/devices/{target.Id}/check-inputs", new { })); }
+                    catch (Exception e) { return (Text: $"{target.Name}: {e.Message}", Good: false); }
+                }));
+                SetStatus(string.Join(" ", answers.Select(a => a.Text)), answers.All(a => a.Good) ? "Good" : "Bad");
+            }, quiet: true);
+        }
+        finally { checkingInputs = false; }
+    }
+
+    /// <summary>"Encoder-1: signal on HDMI 1. Nothing on HDMI 2, USB-C."</summary>
+    static (string Text, bool Good) DescribeInputs(string name, JsonElement result)
+    {
+        var parts = new List<string>();
+        if (result.TryGetProperty("readings", out var list) && list.ValueKind == JsonValueKind.Array && list.GetArrayLength() > 0)
+        {
+            var readings = list.EnumerateArray().Select(r => (Input: (Value(r, "input") ?? "").Replace("HDMI", "HDMI "), Present: Value(r, "present"))).ToList();
+            string Join(string? present) => string.Join(", ", readings.Where(r => string.Equals(r.Present, present, StringComparison.OrdinalIgnoreCase)).Select(r => r.Input));
+            if (Join("true") is { Length: > 0 } yes) parts.Add($"{name}: signal on {yes}.");
+            else parts.Add($"{name}: no signal found.");
+            if (Join("false") is { Length: > 0 } no && Join("true").Length > 0) parts.Add($"Nothing on {no}.");
+            if (Join(null) is { Length: > 0 } unknown) parts.Add($"Could not check {unknown}.");
+        }
+        var error = Value(result, "error");
+        if (error != null) parts.Add(error);
+        return (string.Join(" ", parts), error == null);
+    }
+
     async Task Route()
     {
         if (source == null || !connected) return;
@@ -223,7 +292,6 @@ public sealed partial class RouterWindow
         {
             var result = await Post("/api/routes", new { encoderId = source, decoderIds = selected.ToArray() });
             var (text, tone) = DescribeRoutes(result, $"{sourceName} routed to");
-            if (Value(result, "warning") is { } warning) { text += " " + warning; if (tone == "Good") tone = "Warn"; }
             SetStatus(text, tone);
             selected.Clear();
         }, quiet: true);
@@ -243,9 +311,12 @@ public sealed partial class RouterWindow
                 var name = Value(item, "decoder") ?? Value(item, "decoderName") ?? "Destination";
                 problems.Add($"{name}: {Value(item, "error") ?? "not confirmed by the device"}");
             }
-        if (failed == 0 && problems.Count == 0) return ($"{verb} {Ui.Plural(ok, "destination")}. All confirmed.", "Good");
+        // The engine's warning replaces "All confirmed": the switch worked, but there may be nothing to see.
+        var warning = Value(result, "warning");
+        if (failed == 0 && problems.Count == 0)
+            return warning is null ? ($"{verb} {Ui.Plural(ok, "destination")}. All confirmed.", "Good") : ($"{verb} {Ui.Plural(ok, "destination")}. {warning}", "Warn");
         var text = $"{verb} {ok} of {ok + failed}. ";
         if (problems.Count > 0) text += "Not confirmed: " + string.Join("; ", problems) + ".";
-        return (text.TrimEnd(), failed > 0 ? "Bad" : "Warn");
+        return ($"{text.TrimEnd()} {warning}".TrimEnd(), failed > 0 ? "Bad" : "Warn");
     }
 }

@@ -265,7 +265,7 @@ function renderSourceCard(device) {
             ['HDMI1', 'HDMI2', 'USB-C'].map(input => h('button', {
                 class: `input-btn${device.videoInput === input ? ' is-active' : ''}`,
                 type: 'button',
-                title: device.videoInput === input ? (device.videoTiming || 'Signal state unknown') : 'Signal is measured on the selected input',
+                title: device.videoInput === input ? (device.videoTiming || 'Signal state unknown') : 'The encoder reports a signal only for the input it is using',
                 disabled: switching || device.onlineState === 'Offline',
                 'aria-pressed': device.videoInput === input,
                 onclick: () => selectVideoInput(device, input)
@@ -535,6 +535,7 @@ async function recallPreset(preset) {
     try {
         const result = await api('POST', `/api/presets/${preset.id}/recall`);
         log(`${result.preset}: ${result.successCount} verified, ${result.failureCount} failed`, result.failureCount ? 'warn' : 'ok');
+        if (result.warning) log(result.warning, 'warn');
     } catch (error) { log(error.message, 'fail'); }
 }
 

@@ -35,4 +35,13 @@ public sealed class RoutingOptions
     public int ReestablishPollAttempts { get; set; } = 10;
 
     public TimeSpan ReestablishPollInterval { get; set; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// How many times to ask a switched decoder whether video is arriving before saying it is
+    /// not. A decoder needs a moment to lock on to a new stream, so one early "no" proves
+    /// nothing. Not used when the encoder itself has no signal: waiting could not help.
+    /// </summary>
+    public int VideoArrivalAttempts { get; set; } = 10;
+
+    public TimeSpan VideoArrivalInterval { get; set; } = TimeSpan.FromMilliseconds(500);
 }

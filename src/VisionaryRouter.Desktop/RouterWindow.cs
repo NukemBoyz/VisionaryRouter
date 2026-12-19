@@ -7,7 +7,7 @@ using System.Windows.Threading;
 namespace VisionaryRouter.Desktop;
 
 /// <summary>
-/// The main window: a top bar with four pages (Route, Devices, Groups &amp; presets, Settings).
+/// The main window: a top bar with four pages (Route, Devices, Presets, Settings).
 /// This file holds the shell and the pieces every page shares. Each page is in its own
 /// RouterWindow.*.cs file, and RouterWindow.Engine.cs talks to the routing engine over HTTP.
 /// </summary>
@@ -19,7 +19,7 @@ public sealed partial class RouterWindow : Window
 
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(3) };
 
-    // State shared with Deck mode.
+    // What the engine last reported, and what is picked on the Route page.
     List<Device> devices = [];
     readonly HashSet<Guid> selected = new();
     Guid? source;
@@ -46,7 +46,10 @@ public sealed partial class RouterWindow : Window
     readonly StackPanel pager = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
     readonly Button route = new() { Content = "Route" };
     readonly Button previousPage = new() { Content = "‹" }, nextPage = new() { Content = "›" };
-    Button? clearSelection, selectAll;
+    Button? clearSelection, selectAll, checkInputs;
+
+    /// <summary>Encoders are on borrowed inputs. Closing now would stop the engine before it puts them back.</summary>
+    bool checkingInputs;
 
     public RouterWindow() : this(null) { }
 
@@ -76,6 +79,12 @@ public sealed partial class RouterWindow : Window
             catch (Exception e) { SetStatus("Cannot connect to the routing engine: " + e.Message, "Bad"); UpdateConnection(); }
         };
         timer.Tick += async (_, _) => await Refresh();
+        Closing += (_, e) =>
+        {
+            if (!checkingInputs) return;
+            e.Cancel = true;
+            Ui.Notice(this, "Still checking inputs", "Wait a few seconds until the sources are back on their own inputs, then close the app.", "Warn");
+        };
         Closed += (_, _) =>
         {
             timer.Stop();
@@ -98,12 +107,6 @@ public sealed partial class RouterWindow : Window
         DockPanel.SetDock(title, Dock.Left);
         layout.Children.Add(title);
 
-        var deckButton = Ui.Button("Deck mode", OpenDeck);
-        deckButton.VerticalAlignment = VerticalAlignment.Center;
-        deckButton.ToolTip = "Open the large-button routing deck in its own window";
-        DockPanel.SetDock(deckButton, Dock.Right);
-        layout.Children.Add(deckButton);
-
         var pill = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 10, 0) };
         connection.TextWrapping = TextWrapping.NoWrap;
         pill.Children.Add(connectionDot);
@@ -112,7 +115,7 @@ public sealed partial class RouterWindow : Window
         layout.Children.Add(pill);
 
         var strip = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var (key, label) in new[] { ("route", "Route"), ("devices", "Devices"), ("saved", "Groups & presets"), ("settings", "Settings") })
+        foreach (var (key, label) in new[] { ("route", "Route"), ("devices", "Devices"), ("presets", "Presets"), ("settings", "Settings") })
         {
             var name = key;
             var tab = new RadioButton { Content = label, Style = Ui.S("Tab"), GroupName = "pages", IsChecked = key == "route" };
@@ -129,20 +132,32 @@ public sealed partial class RouterWindow : Window
         };
     }
 
-    /// <summary>Shows one of the pages: "route", "devices", "saved" or "settings".</summary>
+    /// <summary>Shows one of the pages: "route", "devices", "presets" or "settings".</summary>
     internal async Task Navigate(string name)
     {
         pageRefresh = null;
         tabs[name].IsChecked = true;
+        if (needsSignIn && name != "route")
+        {
+            host.Content = new SignInPage(() => Reconnect());
+            return;
+        }
         try
         {
             host.Content = name switch
             {
                 "devices" => BuildDevicesPage(),
-                "saved" => await BuildSavedPage(),
+                "presets" => BuildPresetsPage(),
                 "settings" => await BuildSettingsPage(),
                 _ => routePage
             };
+        }
+        catch (HttpRequestException e) when (e.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            needsSignIn = true;
+            connected = false;
+            Render();
+            host.Content = new SignInPage(() => Reconnect());
         }
         catch (Exception e)
         {
@@ -152,8 +167,30 @@ public sealed partial class RouterWindow : Window
         }
     }
 
+    string CurrentPage => tabs.First(tab => tab.Value.IsChecked == true).Key;
+
+    /// <summary>What a page shows instead of its content until someone signs in to the engine.</summary>
+    sealed class SignInPage : StackPanel
+    {
+        public SignInPage(Func<Task> signIn)
+        {
+            Margin = PageMargin;
+            Children.Add(PageHeader("Sign in", "This routing engine is protected by an administrator password."));
+            var button = Ui.Button("Sign in", async () => await signIn(), "Primary");
+            button.HorizontalAlignment = HorizontalAlignment.Left;
+            Children.Add(button);
+        }
+    }
+
     void UpdateConnection()
     {
+        if (needsSignIn)
+        {
+            connectionDot.Fill = Ui.B("Warn");
+            connection.Text = "Sign in needed";
+            connection.ToolTip = "The routing engine on this PC is running and wants its administrator password";
+            return;
+        }
         var online = devices.Count(d => d.Enabled && d.IsOnline);
         var enabled = devices.Count(d => d.Enabled);
         connectionDot.Fill = Ui.B(!connected ? "Bad" : busy ? "Warn" : "Good");

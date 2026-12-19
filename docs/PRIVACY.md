@@ -5,7 +5,7 @@ no advertising, no analytics and no crash reporting.
 
 ## What the app stores, and where
 
-The app keeps the devices you add (names, IP addresses, control ports), your groups and
+The app keeps the devices you add (names, IP addresses, control ports), your
 presets, and its own settings in a database on your PC, normally
 `C:\ProgramData\VisionaryRouter\router.db`. That data never leaves the PC except as described
 below. Uninstalling the app leaves the database in place so a reinstall keeps your setup;

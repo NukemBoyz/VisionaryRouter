@@ -101,8 +101,9 @@ var selectedAddresses = availableInterfaces
     .Select(item => item.Address)
     .Distinct(StringComparer.OrdinalIgnoreCase)
     .ToArray();
-var passwordHash = bootstrapStore.GetSetting(passwordHashKey) ??
-    (string.IsNullOrWhiteSpace(adminPassword) ? null : PasswordCredential.Hash(adminPassword));
+// A password from configuration cannot be cleared from the app; one saved by the app can.
+var configuredPasswordHash = string.IsNullOrWhiteSpace(adminPassword) ? null : PasswordCredential.Hash(adminPassword);
+var passwordHash = bootstrapStore.GetSetting(passwordHashKey) ?? configuredPasswordHash;
 var networkSettingsConfigured = string.Equals(
     bootstrapStore.GetSetting(networkSettingsConfiguredKey), "true", StringComparison.OrdinalIgnoreCase);
 var bindAllInterfaces = listenOnAllInterfaces ||
@@ -139,6 +140,8 @@ builder.Services.AddSingleton(new PollingOptions());
 builder.Services.AddSingleton<IVisionaryTransport, VisionaryUdpTransport>();
 builder.Services.AddSingleton<VisionaryDeviceClient>();
 builder.Services.AddSingleton<RoutingService>();
+builder.Services.AddSingleton(new InputCheckOptions());
+builder.Services.AddSingleton<InputCheckService>();
 
 builder.Services.AddSingleton(bootstrapStore);
 builder.Services.AddSingleton(new BasicAuthenticationOptions(passwordHash));
@@ -353,6 +356,13 @@ app.MapPost("/api/devices/{id:guid}/video-input", async (
         return Results.BadRequest(new { error = ex.Message });
     }
 
+    using var change = encoder.BeginInputChange();
+    if (change is null)
+    {
+        return Results.BadRequest(new { error = $"{encoder.Name}'s inputs are being checked or switched. Try again in a moment." });
+    }
+
+    var previousInput = encoder.VideoInput;
     var sent = await client.SelectVideoInputAsync(encoder, input, context.RequestAborted);
     if (!sent.Success)
     {
@@ -377,6 +387,12 @@ app.MapPost("/api/devices/{id:guid}/video-input", async (
     }
 
     var verified = string.Equals(reported, input, StringComparison.Ordinal);
+    if (verified && previousInput != input)
+    {
+        // What was measured belongs to the old input. Unknown until the next heartbeat reads the new one.
+        encoder.VideoSignalPresent = null;
+        encoder.VideoTiming = null;
+    }
     devices.Save(encoder);
     events.Publish("devices", DeviceView.From(devices));
 
@@ -388,6 +404,20 @@ app.MapPost("/api/devices/{id:guid}/video-input", async (
         reportedInput = reported,
         error = verified ? null : $"Encoder reports {reported ?? "no input"}; expected {input}"
     });
+});
+
+// Tries every input on one encoder and returns to the one it was on. Deliberately not tied to
+// the request being aborted: a closed browser must not leave the encoder on the wrong input.
+app.MapPost("/api/devices/{id:guid}/check-inputs", async (
+    Guid id, DeviceRegistry devices, InputCheckService inputs, EventStream events) =>
+{
+    var encoder = devices.Find(id);
+    if (encoder is null) return Results.NotFound();
+    if (encoder.Type != DeviceType.Encoder) return Results.BadRequest(new { error = $"{encoder.Name} is not an encoder" });
+    var result = await inputs.CheckAsync(encoder);
+    devices.Save(encoder);
+    events.Publish("devices", DeviceView.From(devices));
+    return Results.Ok(result);
 });
 
 app.MapPost("/api/discovery/scan", async (
@@ -490,10 +520,16 @@ app.MapPost("/api/routes", async (
 
     events.Publish("devices", DeviceView.From(devices));
 
+    if (result.VideoProblem is { } videoProblem)
+    {
+        warning = warning is null ? videoProblem : $"{videoProblem} {warning}";
+    }
+
     return Results.Ok(new
     {
         encoder = encoder.Name,
         encoderIp = encoder.IpAddress,
+        sourceHasSignal = result.SourceHasSignal,
         warning,
         successCount = result.SuccessCount,
         failureCount = result.FailureCount,
@@ -504,6 +540,7 @@ app.MapPost("/api/routes", async (
             status = r.Status.ToString(),
             verified = r.Verified,
             reportedEncoderIp = r.ReportedEncoderIp,
+            receivingVideo = r.ReceivingVideo,
             error = r.Error
         })
     });
@@ -546,15 +583,25 @@ app.MapPost("/api/groups", (NamedDecoderSetRequest request, DeviceRegistry devic
 app.MapDelete("/api/groups/{id:guid}", (Guid id, RoutingConfigurationStore configurations) =>
     configurations.DeleteGroup(id) ? Results.NoContent() : Results.NotFound());
 
-app.MapGet("/api/presets", (RoutingConfigurationStore configurations) => Results.Ok(configurations.Presets()));
-app.MapPost("/api/presets", (PresetRequest request, DeviceRegistry devices, RoutingConfigurationStore configurations) =>
+app.MapGet("/api/presets", (RoutingConfigurationStore configurations) =>
 {
-    if (string.IsNullOrWhiteSpace(request.Name) || request.Routes.Length == 0)
-        return Results.BadRequest(new { error = "A preset needs a name and at least one route" });
-    if (request.Routes.Any(r => devices.Find(r.DecoderId)?.Type != DeviceType.Decoder || devices.Find(r.EncoderId)?.Type != DeviceType.Encoder))
-        return Results.BadRequest(new { error = "Preset contains an unknown encoder or decoder" });
-    return Results.Ok(configurations.SavePreset(request.Name, request.Routes));
+    var active = configurations.ActivePreset;
+    return Results.Ok(configurations.Presets().Select(p => new { p.Id, p.Name, p.Routes, active = p.Id == active }));
 });
+app.MapPost("/api/presets/order", (PresetOrderRequest request, RoutingConfigurationStore configurations) =>
+    configurations.ReorderPresets(request.PresetIds ?? [])
+        ? Results.NoContent()
+        : Results.BadRequest(new { error = "The presets changed meanwhile. Try again." }));
+app.MapPost("/api/presets", (PresetRequest request, DeviceRegistry devices, RoutingConfigurationStore configurations) =>
+    PresetProblem(request, devices) is { } problem
+        ? Results.BadRequest(new { error = problem })
+        : Results.Ok(configurations.SavePreset(request.Name, request.Routes)));
+app.MapPut("/api/presets/{id:guid}", (Guid id, PresetRequest request, DeviceRegistry devices, RoutingConfigurationStore configurations) =>
+    PresetProblem(request, devices) is { } problem
+        ? Results.BadRequest(new { error = problem })
+        : configurations.UpdatePreset(id, request.Name, request.Routes) is { } preset
+            ? Results.Ok(preset)
+            : Results.NotFound(new { error = "That preset no longer exists" }));
 app.MapDelete("/api/presets/{id:guid}", (Guid id, RoutingConfigurationStore configurations) =>
     configurations.DeletePreset(id) ? Results.NoContent() : Results.NotFound());
 app.MapPost("/api/presets/{id:guid}/recall", async (
@@ -563,6 +610,7 @@ app.MapPost("/api/presets/{id:guid}/recall", async (
 {
     var preset = configurations.Presets().FirstOrDefault(p => p.Id == id);
     if (preset is null) return Results.NotFound();
+    configurations.ActivePreset = id;
     var results = new List<RouteOperationResult>();
     foreach (var set in preset.Routes.GroupBy(r => r.EncoderId))
     {
@@ -572,7 +620,13 @@ app.MapPost("/api/presets/{id:guid}/recall", async (
         foreach (var decoder in targets) devices.Save(decoder);
     }
     events.Publish("devices", DeviceView.From(devices));
-    return Results.Ok(new { preset = preset.Name, successCount = results.Sum(r => r.SuccessCount), failureCount = results.Sum(r => r.FailureCount) });
+    var videoProblems = results.Select(r => r.VideoProblem).Where(p => p is not null).ToList();
+    return Results.Ok(new
+    {
+        preset = preset.Name, successCount = results.Sum(r => r.SuccessCount), failureCount = results.Sum(r => r.FailureCount),
+        warning = videoProblems.Count == 0 ? null : string.Join(" ", videoProblems),
+        results = results.SelectMany(r => r.Results).Select(r => new { decoderId = r.DecoderId, decoder = r.DecoderName, verified = r.Verified, error = r.Error })
+    });
 });
 
 // ---------------------------------------------------------------------------
@@ -582,7 +636,7 @@ app.MapPost("/api/presets/{id:guid}/recall", async (
 app.MapGet("/api/network/settings", (DeviceStore settings) =>
 {
     var savedIds = JsonSerializer.Deserialize<string[]>(settings.GetSetting(selectedInterfacesKey) ?? "[]") ?? [];
-    var savedPasswordHash = settings.GetSetting(passwordHashKey) ?? passwordHash;
+    var savedPasswordHash = settings.GetSetting(passwordHashKey) ?? configuredPasswordHash;
     var savedWebPort = WebPortSelection.ParseOrDefault(settings.GetSetting(webPortKey), webPort);
     var interfaces = NetworkInterfaces().Select(item => new
     {
@@ -627,7 +681,7 @@ app.MapPost("/api/network/settings", (NetworkSettingsRequest request, DeviceStor
     if (requestedIds.Any(id => !availableIds.Contains(id)))
         return Results.BadRequest(new { error = "One or more selected interfaces are no longer available" });
 
-    var existingHash = settings.GetSetting(passwordHashKey) ?? passwordHash;
+    var existingHash = settings.GetSetting(passwordHashKey) ?? configuredPasswordHash;
     if (requestedIds.Length > 0 && string.IsNullOrWhiteSpace(existingHash) && string.IsNullOrWhiteSpace(request.NewPassword))
         return Results.BadRequest(new { error = "Set an administrator password before enabling network access" });
 
@@ -654,6 +708,31 @@ app.MapPost("/api/network/settings", (NetworkSettingsRequest request, DeviceStor
         urls,
         message = "Settings saved. Restart Visionary Router to apply the Web UI port and listening interfaces."
     });
+});
+
+// Clearing the password also switches network access off: the engine refuses to serve other
+// devices without one. Both take effect at the next start.
+app.MapDelete("/api/network/password", (DeviceStore settings) =>
+{
+    if (configuredPasswordHash is not null || bindAllInterfaces)
+        return Results.BadRequest(new { error = "This engine's password or network access is set in its configuration, so it cannot be cleared here." });
+    settings.SetSetting(selectedInterfacesKey, "[]");
+    settings.DeleteSetting(passwordHashKey);
+    return Results.Ok(new { restartRequired = true });
+});
+
+// Back to a first start: no devices, presets, groups, password or network settings. Sends
+// nothing to any endpoint. The port in use is kept until the restart, so the app can find it.
+app.MapPost("/api/system/reset", (DeviceStore store, DeviceRegistry devices, EventStream events) =>
+{
+    if (bindAllInterfaces && configuredPasswordHash is null)
+        return Results.BadRequest(new { error = "This engine's network access is set in its configuration and needs the saved password, so it cannot be reset here." });
+    var backup = Path.Combine(dataDirectory, $"router-backup-{DateTime.Now:yyyyMMdd-HHmmss}.db");
+    store.BackupTo(backup);
+    store.ClearAll(keepSettings: activeWebPortKey);
+    devices.Clear();
+    events.Publish("devices", DeviceView.From(devices));
+    return Results.Ok(new { backup, restartRequired = true });
 });
 
 app.MapGet("/api/events", async (HttpContext context, EventStream events, DeviceRegistry devices) =>
@@ -725,6 +804,13 @@ return;
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+static string? PresetProblem(PresetRequest request, DeviceRegistry devices) =>
+    string.IsNullOrWhiteSpace(request.Name) || request.Routes is not { Length: > 0 }
+        ? "A preset needs a name and at least one route"
+    : request.Routes.Any(r => devices.Find(r.DecoderId)?.Type != DeviceType.Decoder || devices.Find(r.EncoderId)?.Type != DeviceType.Encoder)
+        ? "Preset contains an unknown encoder or decoder"
+    : null;
 
 static DeviceType ParseType(string? type) => type?.Trim().ToLowerInvariant() switch
 {
@@ -805,6 +891,7 @@ internal sealed record VideoInputRequest(string Input);
 internal sealed record DiscoveryRequest(string Subnet);
 internal sealed record DeviceOrderRequest(string Type, Guid[] DeviceIds);
 internal sealed record NamedDecoderSetRequest(string Name, Guid[] DecoderIds);
+internal sealed record PresetOrderRequest(Guid[]? PresetIds);
 internal sealed record PresetRequest(string Name, PresetRoute[] Routes);
 internal sealed record NetworkSettingsRequest(string[]? InterfaceIds, string? NewPassword, int? WebPort);
 internal sealed record NetworkInterfaceView(string Id, string Name, string Description, string Address);

@@ -27,6 +27,9 @@ internal sealed class FakeTransport : IVisionaryTransport
         return endpoint;
     }
 
+    public FakeEndpoint AddEncoder(string ip, bool signal) =>
+        _endpoints[ip] = new FakeEndpoint { EncoderSignal = signal };
+
     public Task SendAsync(IPEndPoint target, string command, CancellationToken cancellationToken = default)
     {
         Sent.Add((target.Address.ToString(), command));
@@ -65,7 +68,7 @@ internal sealed class FakeTransport : IVisionaryTransport
 
         if (request.TryGet(VisionaryKeys.StreamVideo, out var requestedInput))
         {
-            endpoint.VideoInput = requestedInput;
+            if (endpoint.IgnoredInput != requestedInput) endpoint.VideoInput = requestedInput;
             return Task.FromResult(VisionaryQueryResult.Ok(
                 VisionaryResponse.Parse("&STREAM.CONNECT=queue_next_switch&API.STATUS=SUCCESS")));
         }
@@ -76,9 +79,10 @@ internal sealed class FakeTransport : IVisionaryTransport
             // video, which is why the router uses it rather than another encoder.
             var receiving = endpoint.StreamConnected
                 && !string.IsNullOrWhiteSpace(endpoint.StreamHost)
-                && endpoint.StreamHost != "0.0.0.0";
+                && endpoint.StreamHost != "0.0.0.0"
+                && endpoint.ChecksBeforeVideo-- <= 0;
 
-            var timing = receiving ? "Timing Table: [1920]X[1080] [60]Hz" : "Not Available";
+            var timing = endpoint.InputsWithSignal?.Contains(endpoint.VideoInput) ?? endpoint.EncoderSignal ?? receiving ? "Timing Table: [1920]X[1080] [60]Hz" : "Not Available";
 
             return Task.FromResult(VisionaryQueryResult.Ok(
                 VisionaryResponse.Parse($"&VIDEO.TIMING={timing}&QUERY.VIDEO_TIMING=OK&API.STATUS=SUCCESS_QUERY")));
@@ -130,6 +134,18 @@ internal sealed class FakeEndpoint
     public bool Unresponsive { get; set; }
     public bool RefuseToSwitch { get; set; }
     public bool StreamConnected { get; set; }
+
+    /// <summary>Encoders only: whether the selected input has a signal.</summary>
+    public bool? EncoderSignal { get; set; }
+
+    /// <summary>Encoders only: the inputs something is plugged into.</summary>
+    public string[]? InputsWithSignal { get; set; }
+
+    /// <summary>Encoders only: an input it accepts a switch to and then ignores.</summary>
+    public string? IgnoredInput { get; set; }
+
+    /// <summary>Decoders only: how many times it says no video is arriving before it has locked on.</summary>
+    public int ChecksBeforeVideo { get; set; }
 }
 
 public class RoutingServiceTests
@@ -144,7 +160,9 @@ public class RoutingServiceTests
 
         // The fake endpoint switches instantly, so the settling waits only slow the suite.
         // The retry and ordering behaviour is what is under test, not the wall-clock timing.
-        ReestablishPollInterval = TimeSpan.Zero
+        ReestablishPollInterval = TimeSpan.Zero,
+        VideoArrivalAttempts = 4,
+        VideoArrivalInterval = TimeSpan.Zero
     };
 
     private static (RoutingService Routing, FakeTransport Transport) Build()
@@ -381,6 +399,69 @@ public class RoutingServiceTests
 
         Assert.Equal("10.0.0.10", outcome.ReportedEncoderIp);
         Assert.NotNull(outcome.ReceivingVideo);
+    }
+
+    private static int TimingQueries(FakeTransport transport, string ip) =>
+        transport.Sent.Count(s => s.Target == ip && s.Command.Contains("QUERY.VIDEO_TIMING"));
+
+    [Fact]
+    public async Task A_source_without_a_signal_is_named_as_the_problem_and_not_waited_for()
+    {
+        var (routing, transport) = Build();
+        transport.AddEncoder("10.0.0.10", signal: false);
+        transport.AddDecoder("10.0.0.20").ChecksBeforeVideo = int.MaxValue;
+        var encoder = Encoder("10.0.0.10", "Lectern PC");
+        encoder.VideoInput = "HDMI1";
+
+        var result = await routing.RouteAsync(encoder, [Decoder("10.0.0.20", "North TV")]);
+
+        Assert.True(result.AllSucceeded);
+        Assert.False(result.SourceHasSignal);
+        Assert.Equal("Lectern PC has no video signal on HDMI 1. Check that its source is on and plugged in, or try another input.", result.VideoProblem);
+        Assert.Equal(1, TimingQueries(transport, "10.0.0.20"));
+    }
+
+    [Fact]
+    public async Task A_decoder_that_takes_a_moment_to_show_video_is_not_reported()
+    {
+        var (routing, transport) = Build();
+        transport.AddEncoder("10.0.0.10", signal: true);
+        transport.AddDecoder("10.0.0.20").ChecksBeforeVideo = 2;
+
+        var result = await routing.RouteAsync(Encoder("10.0.0.10"), [Decoder("10.0.0.20", "North TV")]);
+
+        Assert.True(result.Results.Single().ReceivingVideo);
+        Assert.Null(result.VideoProblem);
+        Assert.Equal(3, TimingQueries(transport, "10.0.0.20"));
+    }
+
+    [Fact]
+    public async Task A_display_that_never_gets_video_from_a_good_source_points_at_the_network()
+    {
+        var (routing, transport) = Build();
+        transport.AddEncoder("10.0.0.10", signal: true);
+        transport.AddDecoder("10.0.0.20").ChecksBeforeVideo = int.MaxValue;
+        transport.AddDecoder("10.0.0.21");
+
+        var result = await routing.RouteAsync(Encoder("10.0.0.10", "Lectern PC"),
+            [Decoder("10.0.0.20", "North TV"), Decoder("10.0.0.21", "South TV")]);
+
+        Assert.True(result.AllSucceeded);
+        Assert.StartsWith("No video is reaching North TV, although Lectern PC has a signal.", result.VideoProblem);
+        Assert.Contains("IGMP", result.VideoProblem);
+        Assert.Equal(4, TimingQueries(transport, "10.0.0.20"));
+    }
+
+    [Fact]
+    public async Task A_source_that_does_not_answer_is_not_called_a_source_without_a_signal()
+    {
+        var (routing, transport) = Build();
+        transport.AddDecoder("10.0.0.20");
+
+        var result = await routing.RouteAsync(Encoder("10.0.0.10"), [Decoder("10.0.0.20", "North TV")]);
+
+        Assert.Null(result.SourceHasSignal);
+        Assert.Null(result.VideoProblem);
     }
 
     [Fact]

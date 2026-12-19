@@ -1,4 +1,9 @@
+using System.Collections.Concurrent;
+
 namespace VisionaryRouter.Core.Models;
+
+/// <summary>What an encoder input showed the last time it was the selected one.</summary>
+public sealed record InputSignal(bool Present, string? Timing, DateTime CheckedUtc);
 
 /// <summary>
 /// A Visionary endpoint as this application knows it.
@@ -34,6 +39,26 @@ public sealed class Device
     public string? VideoInput { get; set; }
     public bool? VideoSignalPresent { get; set; }
     public string? VideoTiming { get; set; }
+
+    /// <summary>
+    /// Encoders only: the last reading of each input. The endpoint reports a signal only for the
+    /// input it is using, so for the others this is a memory, not a live state. Not saved.
+    /// </summary>
+    public ConcurrentDictionary<string, InputSignal> InputSignals { get; } = new(StringComparer.Ordinal);
+
+    private int _inputChanging;
+
+    /// <summary>The input is being switched, so a reading taken now cannot be pinned to one input.</summary>
+    public bool InputChanging => Volatile.Read(ref _inputChanging) != 0;
+
+    /// <summary>Claims the input for one change at a time. Null when something else is changing it; dispose to release.</summary>
+    public IDisposable? BeginInputChange() =>
+        Interlocked.CompareExchange(ref _inputChanging, 1, 0) == 0 ? new InputChange(this) : null;
+
+    private sealed class InputChange(Device device) : IDisposable
+    {
+        public void Dispose() => Volatile.Write(ref device._inputChanging, 0);
+    }
 
     /// <summary>Decoders only: the encoder IP this decoder reports it is following.</summary>
     public string? CurrentEncoderIp { get; set; }

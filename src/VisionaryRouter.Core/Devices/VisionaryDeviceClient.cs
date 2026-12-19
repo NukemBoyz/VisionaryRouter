@@ -182,6 +182,7 @@ public sealed class VisionaryDeviceClient
             return null;
         }
 
+        var input = encoder.InputChanging ? null : encoder.VideoInput;
         var result = await _transport.QueryAsync(endpoint, VisionaryCommand.QueryVideoTiming(), cancellationToken);
         if (!result.Success || result.Response is null)
         {
@@ -193,6 +194,14 @@ public sealed class VisionaryDeviceClient
         encoder.VideoTiming = SummarizeTiming(timing);
         encoder.VideoSignalPresent = !timing.Contains("Not Available", StringComparison.OrdinalIgnoreCase);
         MarkOnline(encoder);
+
+        // Only when the input was the same, and not being switched, for the whole exchange.
+        if (encoder.Type == DeviceType.Encoder && !string.IsNullOrEmpty(input) && !encoder.InputChanging && encoder.VideoInput == input)
+        {
+            encoder.InputSignals[input] = new InputSignal(
+                encoder.VideoSignalPresent == true, encoder.VideoSignalPresent == true ? encoder.VideoTiming : null, DateTime.UtcNow);
+        }
+
         return encoder.VideoSignalPresent;
     }
 

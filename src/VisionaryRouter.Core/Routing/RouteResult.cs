@@ -52,6 +52,35 @@ public sealed record RouteOperationResult
     public required string EncoderIp { get; init; }
     public required IReadOnlyList<RouteResult> Results { get; init; }
 
+    /// <summary>The input the encoder is on, such as HDMI1, when known.</summary>
+    public string? EncoderInput { get; init; }
+
+    /// <summary>Whether the encoder reports a video signal on that input, or null if we could not tell.</summary>
+    public bool? SourceHasSignal { get; init; }
+
+    /// <summary>
+    /// What to tell the operator when the routes were made but there is no picture to see;
+    /// null when nothing is known to be wrong. A source without a signal explains every dark
+    /// display behind it, so that is said instead of listing the displays.
+    /// </summary>
+    public string? VideoProblem
+    {
+        get
+        {
+            if (SourceHasSignal == false)
+            {
+                var input = string.IsNullOrWhiteSpace(EncoderInput) ? "" : " on " + EncoderInput.Replace("HDMI", "HDMI ");
+                return $"{EncoderName} has no video signal{input}. Check that its source is on and plugged in, or try another input.";
+            }
+
+            var dark = string.Join(", ", Results.Where(r => r.Verified && r.ReceivingVideo == false).Select(r => r.DecoderName));
+            if (dark.Length == 0) return null;
+            return SourceHasSignal == true
+                ? $"No video is reaching {dark}, although {EncoderName} has a signal. Check the network switch's multicast (IGMP) settings."
+                : $"No video is reaching {dark}.";
+        }
+    }
+
     public int SuccessCount => Results.Count(r => r.Success);
     public int FailureCount => Results.Count(r => !r.Success);
     public bool AllSucceeded => Results.Count > 0 && FailureCount == 0;
