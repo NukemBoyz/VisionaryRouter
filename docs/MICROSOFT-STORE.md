@@ -12,6 +12,8 @@ that it is not affiliated. Files, folders and the repository keep the old name.
 The Store page is called **AV over IP RouteDeck**, so people can find it by what it does. The Start menu and the
 app itself say **RouteDeck**. Both names are reserved for the same product (Store ID 9NJD7RZB8XMF).
 
+**Status.** Version 1.2.99.0 was submitted for certification on 2026-12-19. The next upload needs a higher version.
+
 ## 1. Name and identity
 
 Reserve the name in Partner Center, then open **Product management > Product identity** and
@@ -55,6 +57,8 @@ It writes `artifacts\msix\VisionaryRouter_<version>_x64.msix` and `artifacts\msi
 > Tried with the E4200, DuetE-2 and D4200. Other 4-Series and 5-Series encoders, decoders and wall plates use the same published commands and are expected to work, but have not been tried.
 >
 > RouteDeck is an independent app. It is not made, endorsed or supported by Visionary Solutions, Inc. Product names are used only to say which devices it works with.
+>
+> Privacy policy: https://github.com/NukemBoyz/VisionaryRouter/blob/main/docs/PRIVACY.md
 
 **What's new**: First release on the Microsoft Store.
 
@@ -80,8 +84,11 @@ Store logo: `artifacts\msix\store-icon-300.png`.
 
 | Field | What to enter |
 | --- | --- |
-| Category | Utilities & tools |
+| Category | Utilities + tools, no subcategory (neither choice fits) |
 | Price | Free |
+| Markets | All, including future ones |
+| Publishing | As soon as it passes certification |
+| Personal information | Yes. The app collects none, but Partner Center requires a privacy policy for the package's capabilities and only offers the link box with this answer |
 | Privacy policy URL | `https://github.com/NukemBoyz/VisionaryRouter/blob/main/docs/PRIVACY.md` |
 | Website | `https://github.com/NukemBoyz/VisionaryRouter` |
 | Support contact | `https://github.com/NukemBoyz/VisionaryRouter/issues` |
@@ -102,9 +109,13 @@ Store logo: `artifacts\msix\store-icon-300.png`.
 > 4. Settings shows the routing engine's status. "Clear everything" returns the app to its first start.
 >
 > Network access from other devices is off by default, and the engine then listens on localhost only. The package's firewall rule covers private and domain networks, for users who switch that access on.
+>
+> The app collects no personal information. Privacy policy: https://github.com/NukemBoyz/VisionaryRouter/blob/main/docs/PRIVACY.md
 
 ## 8. Known gaps
 
+- Store policy 10.1.1 (version 7.20) bars "marketing or descriptive text" in titles, so AV over IP RouteDeck could be
+  rejected. RouteDeck is reserved as the fallback.
 - Nobody has run the package as an installed app. That needs Developer Mode or a signed test
   package. The owner chose to skip it on 2026-12-19, so Microsoft's certification is its first run.
 - The Windows App Certification Kit has not been run on it.

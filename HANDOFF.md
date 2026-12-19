@@ -637,6 +637,7 @@ At the end of each meaningful work session:
   are grouped and the scan is one row; presets are drawn as rows; Settings uses two columns when there is room.
 - `scripts/package-msix.ps1` builds. The owner chose not to test the package as an installed app before submitting.
 - The Store page is called AV over IP RouteDeck, the app and Start menu RouteDeck. Both names are reserved in Partner Center
-  for one product (Store ID 9NJD7RZB8XMF), to be submitted by about 2027-03-19. Nothing has been submitted.
+  for one product (Store ID 9NJD7RZB8XMF), submitted for certification on 2026-12-19
+  (package 1.2.99.0, free, all markets). It goes public automatically if it passes.
 - 148 engine tests, 15 desktop checks, 18 sign-in checks and the preset and reset checks pass, the last two also on the
   packaged engine. The app was also started and closed from the unpacked Store package, not as an installed one.
