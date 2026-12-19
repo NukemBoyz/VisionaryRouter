@@ -31,30 +31,15 @@ public sealed partial class RouterWindow
 
     FrameworkElement BuildPresetBar()
     {
-        var row = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-        var add = Ui.Button("New preset", () => PresetDialog(null), "Ghost");
-        add.VerticalAlignment = VerticalAlignment.Top;
-        add.Margin = new Thickness(8, 4, 0, 6);
-        add.ToolTip = "Make a button that sends one source to the destinations you choose";
-        DockPanel.SetDock(add, Dock.Right);
-        row.Children.Add(add);
-        var scroll = new ScrollViewer { Content = presetBar, MaxHeight = 102, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        row.Children.Add(scroll);
+        var scroll = new ScrollViewer { Content = presetBar, MaxHeight = 102, Margin = new Thickness(0, 0, 0, 6), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         // Two rows of buttons, or one when the window is short, so the sources below stay in view. The rest scroll.
-        SizeChanged += (_, e) => scroll.MaxHeight = e.NewSize.Height < 560 ? 51 : 102;
-        return row;
+        SizeChanged += (_, e) => scroll.MaxHeight = e.NewSize.Height < 560 ? 49 : 102;
+        return scroll;
     }
 
     void DrawPresetBar()
     {
         presetBar.Children.Clear();
-        if (presets.Count == 0)
-        {
-            var hint = Ui.Muted(connected ? "No presets yet. Pick a source and destinations, then click New preset to make a one-click button." : "", 12);
-            hint.Margin = new Thickness(2, 10, 0, 10);
-            presetBar.Children.Add(hint);
-            return;
-        }
         foreach (var preset in presets)
         {
             var routes = LinkedRoutes(preset);
@@ -67,6 +52,23 @@ public sealed partial class RouterWindow
             Arrange(button, preset.Id, presetBar, SavePresetOrder);
             presetBar.Children.Add(button);
         }
+
+        // Last in the row, where the next preset will appear.
+        var add = Ui.Button("+ New preset", () => PresetDialog(null), "Tile");
+        add.Background = System.Windows.Media.Brushes.Transparent;
+        add.Foreground = Ui.B("Accent");
+        add.FontWeight = FontWeights.SemiBold;
+        add.Padding = new Thickness(14, 0, 14, 0);
+        add.VerticalContentAlignment = VerticalAlignment.Center;
+        add.MinHeight = 43;
+        add.Margin = new Thickness(0, 0, 10, 6);
+        add.IsEnabled = connected && !busy;
+        add.ToolTip = "Make a button that sends one source to the destinations you choose";
+        presetBar.Children.Add(add);
+        if (presets.Count > 0 || !connected) return;
+        var hint = Ui.Muted("A preset is a one-click button. Pick a source and destinations, then click here to save them.", 12);
+        hint.VerticalAlignment = VerticalAlignment.Center;
+        presetBar.Children.Add(hint);
     }
 
     /// <summary>The preset's routes whose devices still exist and are in use.</summary>
@@ -205,9 +207,12 @@ public sealed partial class RouterWindow
     bool ConfirmDelete(Preset preset) =>
         Ui.Confirm(this, "Delete preset?", $"The button “{preset.Name}” will be deleted. What the screens are showing does not change.", "Delete", danger: true);
 
-    sealed record PresetRow(Preset Preset, string Text)
+    /// <summary>One line of the Presets page, drawn by the PresetRow template.</summary>
+    internal sealed record PresetRow(Preset Preset, string Detail, System.Windows.Media.Brush Stripe, bool Live)
     {
-        public override string ToString() => Text;
+        public string Name => Preset.Name;
+        public string LiveText => Live ? "Live" : "";
+        public override string ToString() => $"{Name}, {Detail}{(Live ? ", live" : "")}";
     }
 
     FrameworkElement BuildPresetsPage()
@@ -217,7 +222,7 @@ public sealed partial class RouterWindow
         DockPanel.SetDock(header, Dock.Top);
         layout.Children.Add(header);
 
-        var list = new ListBox { MinHeight = 70 };
+        var list = new ListBox { MinHeight = 70, ItemTemplate = (DataTemplate)FindResource("PresetRow") };
         Preset? Picked() => (list.SelectedItem as PresetRow)?.Preset;
         var use = Ui.Button("Route now", async () =>
         {
@@ -244,9 +249,9 @@ public sealed partial class RouterWindow
 
         void Update()
         {
-            var rows = presets.Select(p => new PresetRow(p, $"{p.Name}   ·   {Describe(p)}{(IsLive(p) ? "   ·   Live" : "")}")).ToList();
-            var shown = list.Items.OfType<PresetRow>().Select(r => (r.Preset.Id, r.Text));
-            if (!rows.Select(r => (r.Preset.Id, r.Text)).SequenceEqual(shown))
+            var rows = presets.Select(p => new PresetRow(p, Describe(p), Ui.SourceColour(SingleSource(p)?.ColorIndex), IsLive(p))).ToList();
+            var shown = list.Items.OfType<PresetRow>().Select(r => (r.Preset.Id, r.ToString()));
+            if (!rows.Select(r => (r.Preset.Id, r.ToString())).SequenceEqual(shown))
             {
                 var keep = Picked()?.Id;
                 list.ItemsSource = rows;
@@ -269,7 +274,7 @@ public sealed partial class RouterWindow
         DockPanel.SetDock(empty, Dock.Bottom);
         card.Children.Add(empty);
         card.Children.Add(list);
-        layout.Children.Add(Ui.Card(card));
+        layout.Children.Add(card);
         Update();
         return layout;
     }

@@ -10,6 +10,7 @@ public sealed partial class RouterWindow
     FrameworkElement BuildRoutePage()
     {
         var layout = new DockPanel { Margin = PageMargin };
+        routing = layout;
 
         // Bottom: what will happen, and the one button that does it.
         route.Style = Ui.S("Primary");
@@ -40,7 +41,8 @@ public sealed partial class RouterWindow
         var quick = BuildPresetBar();
         DockPanel.SetDock(quick, Dock.Top);
         layout.Children.Add(quick);
-        var tools = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+        var tools = finder;
+        tools.Margin = new Thickness(0, 0, 0, 10);
         var search = new TextBox { Width = 220, Tag = "Search by name or IP address" };
         search.TextChanged += (_, _) => { query = search.Text.Trim(); page = 0; Render(); };
         DockPanel.SetDock(search, Dock.Left);
@@ -80,13 +82,12 @@ public sealed partial class RouterWindow
         selectAll = Ui.Button("Select all", () =>
         {
             if (busy) return;
-            foreach (var d in Filtered().Where(d => d.IsDecoder)) selected.Add(d.Id);
+            if (AllPicked()) selected.Clear();
+            else foreach (var d in Filtered().Where(d => d.IsDecoder)) selected.Add(d.Id);
             Render();
         }, "Ghost");
         selectAll.MinHeight = 24;
-        var selectNone = Ui.Button("Select none", () => { if (busy) return; selected.Clear(); Render(); }, "Ghost");
-        selectNone.MinHeight = 24;
-        var destinationHeading = StepHeading("2", "Destinations", destinationCount, selectAll, selectNone);
+        var destinationHeading = StepHeading("2", "Destinations", destinationCount, selectAll);
         DockPanel.SetDock(destinationHeading, Dock.Top);
         right.Children.Add(destinationHeading);
         destinationScroll.Content = destinations;
@@ -95,9 +96,78 @@ public sealed partial class RouterWindow
         Grid.SetColumn(right, 2);
         columns.Children.Add(right);
 
-        layout.SizeChanged += (_, e) => columns.ColumnDefinitions[0].Width = new GridLength(Math.Clamp(e.NewSize.Width * 0.32, 212, 290));
+        layout.SizeChanged += (_, e) =>
+        {
+            columns.ColumnDefinitions[0].Width = new GridLength(Math.Clamp(e.NewSize.Width * 0.32, 212, 320));
+            var before = (Roomy, Narrow);
+            routeSize = e.NewSize;
+            if (drag == null && before != (Roomy, Narrow)) Render();
+        };
         layout.Children.Add(columns);
-        return layout;
+
+        welcome = BuildWelcome();
+        var either = new Grid();
+        either.Children.Add(layout);
+        either.Children.Add(welcome);
+        return either;
+    }
+
+    /// <summary>Shown instead of an empty Route page until there is a device: one box that finds them.</summary>
+    FrameworkElement BuildWelcome()
+    {
+        var words = new StackPanel { Width = 430 };
+        var icon = Ui.AppIcon(56);
+        icon.HorizontalAlignment = HorizontalAlignment.Left;
+        icon.Margin = new Thickness(0, 0, 0, 14);
+        words.Children.Add(icon);
+        words.Children.Add(Ui.Text("Find your encoders and decoders", 20, bold: true));
+        var text = Ui.Muted("RouteDeck sends video from Visionary AV-over-IP encoders to the screens on your decoders. Scan the network they are on to add them all at once.", 13);
+        text.LineHeight = 19;
+        text.Margin = new Thickness(0, 6, 0, 16);
+        words.Children.Add(text);
+        words.Children.Add(Ui.FieldLabel("Network to scan"));
+        var subnet = new TextBox { Tag = "192.168.0.0/24" };
+        var scan = Ui.Button("Scan network", async () => await ScanNetwork(subnet.Text), "Primary");
+        scan.MinWidth = 130;
+        scan.Margin = new Thickness(8, 0, 0, 0);
+        var row = new DockPanel();
+        DockPanel.SetDock(scan, Dock.Right);
+        row.Children.Add(scan);
+        row.Children.Add(subnet);
+        words.Children.Add(row);
+        var byHand = Ui.Button("Add a device by its IP address", () => DeviceDialog(null), "Ghost");
+        byHand.HorizontalAlignment = HorizontalAlignment.Left;
+        byHand.Margin = new Thickness(-8, 12, 0, 0);
+        words.Children.Add(byHand);
+        welcomeSubnet = subnet;
+
+        var card = Ui.Card(words, 28);
+        card.HorizontalAlignment = HorizontalAlignment.Center;
+        card.VerticalAlignment = VerticalAlignment.Center;
+        card.Visibility = Visibility.Collapsed;
+        return card;
+    }
+
+    /// <summary>Every card fits without scrolling at the larger size, whatever the window and the system.</summary>
+    bool Roomy
+    {
+        get
+        {
+            if (routeSize.Width < 760) return false;
+            var height = routeSize.Height - 150 - (finder.Visibility == Visibility.Visible ? 40 : 0); // presets, headings and the Route bar
+            var columns = Math.Max(1, (int)((routeSize.Width - 334) / 218));
+            int encoders = devices.Count(d => d.Enabled && d.IsEncoder), decoders = devices.Count(d => d.Enabled && d.IsDecoder);
+            return encoders <= PageSize && decoders <= PageSize && encoders * 99 <= height && (decoders + columns - 1) / columns * 79 <= height;
+        }
+    }
+
+    /// <summary>The source column is at its narrowest, where three input names only just fit.</summary>
+    bool Narrow => routeSize.Width < 760;
+
+    bool AllPicked()
+    {
+        var shown = Filtered().Where(d => d.IsDecoder).ToList();
+        return shown.Count > 0 && shown.All(d => selected.Contains(d.Id));
     }
 
     IEnumerable<Device> Filtered() => devices
@@ -118,12 +188,18 @@ public sealed partial class RouterWindow
         pager.Visibility = pages > 1 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    void FitDestinations() => Ui.FitTiles(destinations, destinationScroll.ViewportWidth > 0 ? destinationScroll.ViewportWidth : destinationScroll.ActualWidth, 160);
+    void FitDestinations() => Ui.FitTiles(destinations, destinationScroll.ViewportWidth > 0 ? destinationScroll.ViewportWidth : destinationScroll.ActualWidth, Roomy ? 210 : 160, Roomy ? 8 : 6);
 
     /// <summary>Redraws the Route page from the current state, then lets the open page follow.</summary>
     void Render()
     {
         UpdatePages();
+        var none = connected && devices.Count == 0;
+        if (none && welcome.Visibility != Visibility.Visible) _ = SuggestSubnet(welcomeSubnet);
+        welcome.Visibility = none ? Visibility.Visible : Visibility.Collapsed;
+        routing.Visibility = none ? Visibility.Collapsed : Visibility.Visible;
+        // With a handful of devices there is nothing to search for.
+        finder.Visibility = query.Length > 0 || devices.Count(d => d.Enabled) > 8 ? Visibility.Visible : Visibility.Collapsed;
         sources.Children.Clear();
         destinations.Children.Clear();
         foreach (var device in VisibleDevices())
@@ -145,7 +221,7 @@ public sealed partial class RouterWindow
         destinationCount.Text = selected.Count == 0 ? "Pick one or more" : $"{selected.Count} selected";
         if (clearSelection != null) clearSelection.IsEnabled = !busy && (source != null || selected.Count > 0);
         if (checkInputs != null) checkInputs.IsEnabled = connected && !busy && devices.Any(d => d.Enabled && d.HasInputSwitch && d.IsOnline);
-        if (selectAll != null) selectAll.Content = query.Length > 0 ? "Select all found" : "Select all";
+        if (selectAll != null) selectAll.Content = AllPicked() ? "Select none" : query.Length > 0 ? "Select all found" : "Select all";
 
         UpdateConnection();
         DrawPresetBar();
@@ -196,22 +272,25 @@ public sealed partial class RouterWindow
     Button SourceCard(Device device)
     {
         // The input switch acts on the live encoder at once; it does not wait for Route.
-        var inputs = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
+        var roomy = Roomy;
+        var inputs = new DockPanel { Margin = new Thickness(0, roomy ? 10 : 5, 0, 0) };
         var names = device.Inputs ?? [];
-        var (segments, options) = Ui.Segments(names.Select(i => i.Replace("HDMI", "HDMI ")).ToArray(), names.IndexOf(device.VideoInput ?? (names.Count == 1 ? names[0] : "")), async index => await Switch(device, names[index]));
+        var (segments, options) = Ui.Segments(names.Select(i => i.Replace("HDMI", "HDMI ")).ToArray(), names.IndexOf(device.VideoInput ?? (names.Count == 1 ? names[0] : "")), async index => await Switch(device, names[index]), stretch: names.Count > 1);
         foreach (var option in options)
         {
             option.IsEnabled = connected && !busy && !device.IsOffline;
             // With one input there is nothing to switch: it only shows the light.
             option.IsHitTestVisible = option.Focusable = device.HasInputSwitch;
+            if (roomy) option.MinHeight = 30;
+            if (Narrow) option.FontSize = 11;
         }
         segments.ToolTip = device.HasInputSwitch ? "Switches this encoder's live input immediately" : "This encoder has one input";
         for (var i = 0; i < names.Count; i++)
             if (device.LightFor(names[i]) is { } light) Ui.AddLight(options[i], light.Brush, light.Meaning, light.Live);
         inputs.Children.Add(segments);
 
-        var card = Ui.DeviceTile(device, source == device.Id, IsRouted(device), () => { if (busy) return; source = source == device.Id ? null : device.Id; Render(); }, inputs);
-        card.Margin = new Thickness(0, 0, 0, 6);
+        var card = Ui.DeviceTile(device, source == device.Id, IsRouted(device), roomy, () => { if (busy) return; source = source == device.Id ? null : device.Id; Render(); }, inputs);
+        card.Margin = new Thickness(0, 0, 0, roomy ? 8 : 6);
         Arrange(card, device.Id, sources, order => SaveDeviceOrder(device.Type, order));
         System.Windows.Automation.AutomationProperties.SetName(card, device.Name + (source == device.Id ? " selected source" : " source"));
         return card;
@@ -219,7 +298,7 @@ public sealed partial class RouterWindow
 
     Button DestinationCard(Device device)
     {
-        var card = Ui.DeviceTile(device, selected.Contains(device.Id), IsRouted(device), () =>
+        var card = Ui.DeviceTile(device, selected.Contains(device.Id), IsRouted(device), Roomy, () =>
         {
             if (busy) return;
             if (!selected.Add(device.Id)) selected.Remove(device.Id);

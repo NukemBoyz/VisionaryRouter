@@ -25,18 +25,20 @@ public sealed partial class RouterWindow
         layout.Children.Add(header);
 
         // Discovery, at the bottom of the page.
-        var discovery = new StackPanel();
-        CardHeading("Find devices on the network", "Scans one /24 subnet and adds every Visionary device that answers.", discovery);
-        var subnet = new TextBox { Width = 170, Tag = "192.168.0.0/24" };
-        var scan = Ui.Button("Scan and add", async () => await Run(async () =>
-        {
-            var result = await Post("/api/discovery/scan", new { subnet = subnet.Text.Trim() });
-            Ui.Notice(this, "Scan finished", DescribeScan(result), "Good");
-        }));
-        var scanRow = Ui.Row(subnet, scan);
-        scanRow.Margin = new Thickness(0, 0, 0, -6);
-        discovery.Children.Add(scanRow);
-        var discoveryCard = Ui.Card(discovery);
+        var discovery = new DockPanel();
+        var subnet = new TextBox { Width = 150, Tag = "192.168.0.0/24", VerticalAlignment = VerticalAlignment.Center };
+        var scan = Ui.Button("Scan and add", async () => await ScanNetwork(subnet.Text));
+        scan.VerticalAlignment = VerticalAlignment.Center;
+        scan.Margin = new Thickness(6, 0, 0, 0);
+        DockPanel.SetDock(scan, Dock.Right);
+        discovery.Children.Add(scan);
+        DockPanel.SetDock(subnet, Dock.Right);
+        discovery.Children.Add(subnet);
+        var about = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+        about.Children.Add(Ui.Text("Find devices on the network", 13.5, bold: true));
+        about.Children.Add(Ui.Muted("Adds every Visionary device that answers on this network.", 12));
+        discovery.Children.Add(about);
+        var discoveryCard = Ui.Card(discovery, 12);
         discoveryCard.Margin = new Thickness(0, 10, 0, 0);
         DockPanel.SetDock(discoveryCard, Dock.Bottom);
         layout.Children.Add(discoveryCard);
@@ -81,8 +83,10 @@ public sealed partial class RouterWindow
                 await Send(HttpMethod.Post, "/api/devices/order", new { type = d.Type, deviceIds = items.Select(x => x.Id).ToArray() });
             });
         });
-        var up = Move("Move up", -1);
-        var down = Move("Move down", 1);
+        Button up = Move("↑", -1), down = Move("↓", 1);
+        (up.ToolTip, down.ToolTip) = ("Move up. You can also drag the cards on the Route page.", "Move down. You can also drag the cards on the Route page.");
+        System.Windows.Automation.AutomationProperties.SetName(up, "Move up");
+        System.Windows.Automation.AutomationProperties.SetName(down, "Move down");
         var clear = Ui.Button("Stop video", async () =>
         {
             if (Current() is not { Type: "Decoder" } d) return;
@@ -103,7 +107,7 @@ public sealed partial class RouterWindow
         }, "Danger");
         var hint = Ui.Muted("Select a device to change it.");
         hint.VerticalAlignment = VerticalAlignment.Center;
-        var page = Ui.Button("Open its web page", () =>
+        var page = Ui.Button("Web page", () =>
         {
             if (Current() is { } d && System.Net.IPAddress.TryParse(d.IpAddress, out var address))
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo($"http://{address}/") { UseShellExecute = true });
@@ -112,8 +116,12 @@ public sealed partial class RouterWindow
         var firmware = Ui.Text("", 12, "Muted");
         firmware.Margin = new Thickness(0, 8, 0, 0);
         DockPanel.SetDock(firmware, Dock.Bottom);
-        var actions = Ui.Row(edit, probe, identify, up, down, clear, page, remove, hint);
-        actions.Margin = new Thickness(0, 8, 0, -6);
+        // Everyday actions on the left, removing a device well away from them.
+        var actions = new DockPanel { Margin = new Thickness(0, 8, 0, -6) };
+        var leaving = Ui.Row(remove);
+        DockPanel.SetDock(leaving, Dock.Right);
+        actions.Children.Add(leaving);
+        actions.Children.Add(Ui.Row(edit, probe, identify, clear, page, up, down, hint));
         DockPanel.SetDock(actions, Dock.Bottom);
         layout.Children.Add(actions);
         layout.Children.Add(firmware);
@@ -127,7 +135,13 @@ public sealed partial class RouterWindow
         table.Columns.Add(new DataGridTextColumn { Header = "Model", Binding = new Binding("Model"), Width = new DataGridLength(1.2, DataGridLengthUnitType.Star) });
         table.Columns.Add(new DataGridTextColumn { Header = "Firmware", Binding = new Binding("Firmware"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
         table.Columns.Add(new DataGridTemplateColumn { Header = "Status", CellTemplate = (DataTemplate)FindResource("StatusCell"), Width = new DataGridLength(1, DataGridLengthUnitType.Star), SortMemberPath = "OnlineState" });
-        layout.Children.Add(new Border { CornerRadius = new CornerRadius(6), ClipToBounds = true, Child = table });
+        var nothing = Ui.Muted("No devices yet. Scan the network below, or add one by its IP address.", 13);
+        nothing.HorizontalAlignment = HorizontalAlignment.Center;
+        nothing.VerticalAlignment = VerticalAlignment.Center;
+        var tableArea = new Grid();
+        tableArea.Children.Add(table);
+        tableArea.Children.Add(nothing);
+        layout.Children.Add(new Border { CornerRadius = new CornerRadius(6), ClipToBounds = true, Child = tableArea });
 
         void UpdateActions()
         {
@@ -137,6 +151,8 @@ public sealed partial class RouterWindow
             foreach (var button in new[] { edit, probe, identify, up, down, page, remove }) button.IsEnabled = d != null && !busy;
             clear.IsEnabled = d is { Type: "Decoder" } && !busy;
             scan.IsEnabled = !busy;
+            nothing.Visibility = connected && devices.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            filter.Visibility = filter.Text.Length > 0 || devices.Count > 8 ? Visibility.Visible : Visibility.Collapsed;
             hint.Visibility = d == null ? Visibility.Visible : Visibility.Collapsed;
         }
         void Reload()
@@ -182,6 +198,12 @@ public sealed partial class RouterWindow
         foreach (var d in found) text.Append($"\n•  {Value(d, "name")} · {Value(d, "type")} · {Value(d, "ipAddress")} — {Value(d, "action")}");
         return text.ToString();
     }
+
+    async Task ScanNetwork(string subnet) => await Run(async () =>
+    {
+        var result = await Post("/api/discovery/scan", new { subnet = subnet.Trim() });
+        Ui.Notice(this, "Scan finished", DescribeScan(result), "Good");
+    });
 
     /// <summary>Add (device null) or edit a device.</summary>
     internal void DeviceDialog(Device? device)

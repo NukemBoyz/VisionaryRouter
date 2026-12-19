@@ -14,12 +14,12 @@ public sealed partial class RouterWindow
         var info = await http.GetFromJsonAsync<JsonElement>("/api/system/status");
         var settings = await http.GetFromJsonAsync<JsonElement>("/api/network/settings");
 
-        var stack = new StackPanel { MaxWidth = 680, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(14, 10, 14, 14) };
-        stack.Children.Add(PageHeader("Settings", "The routing engine on this PC, and who else on the network may use it."));
+        var stack = new StackPanel { MaxWidth = 1180, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(14, 10, 14, 14) };
+        stack.Children.Add(PageHeader("Settings", "Who else on the network may use this app, and the engine that does the routing."));
 
         // Engine.
         var engine = new StackPanel();
-        CardHeading("Routing engine", "The background service that talks to the encoders and decoders.", engine);
+        CardHeading("Routing engine", "The part that talks to the encoders and decoders.", engine);
         engine.Children.Add(Facts(
             ("Version", Value(info, "version")),
             ("Address", $"http://localhost:{Value(info, "webPort")}"),
@@ -37,7 +37,7 @@ public sealed partial class RouterWindow
             }));
         engineRow.Margin = new Thickness(0, 10, 0, -6);
         engine.Children.Add(engineRow);
-        stack.Children.Add(Ui.Card(engine));
+        var engineCard = Ui.Card(engine);
 
         // Network access.
         var network = new StackPanel();
@@ -85,8 +85,7 @@ public sealed partial class RouterWindow
         networkRow.Margin = new Thickness(0, 0, 0, -6);
         network.Children.Add(networkRow);
         var networkCard = Ui.Card(network);
-        networkCard.Margin = new Thickness(0, 10, 0, 0);
-        stack.Children.Add(networkCard);
+
 
         // Stop everything.
         var stop = new StackPanel();
@@ -104,7 +103,6 @@ public sealed partial class RouterWindow
         stop.Children.Add(clearAll);
         var stopCard = Ui.Card(stop);
         stopCard.Margin = new Thickness(0, 10, 0, 0);
-        stack.Children.Add(stopCard);
 
         // Start from scratch.
         var fresh = new StackPanel();
@@ -114,7 +112,30 @@ public sealed partial class RouterWindow
         fresh.Children.Add(clearEverything);
         var freshCard = Ui.Card(fresh);
         freshCard.Margin = new Thickness(0, 10, 0, 0);
-        stack.Children.Add(freshCard);
+
+        // Side by side when there is room, one under the other when there is not.
+        var other = new StackPanel();
+        foreach (var card in new[] { engineCard, stopCard, freshCard }) other.Children.Add(card);
+        var columns = new Grid();
+        columns.ColumnDefinitions.Add(new ColumnDefinition());
+        columns.ColumnDefinitions.Add(new ColumnDefinition());
+        columns.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        columns.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        networkCard.VerticalAlignment = VerticalAlignment.Top;
+        columns.Children.Add(networkCard);
+        columns.Children.Add(other);
+        void Arrange(double width)
+        {
+            var wide = width >= 820;
+            Grid.SetColumnSpan(networkCard, wide ? 1 : 2);
+            Grid.SetColumnSpan(other, wide ? 1 : 2);
+            Grid.SetColumn(other, wide ? 1 : 0);
+            Grid.SetRow(other, wide ? 0 : 1);
+            other.Margin = wide ? new Thickness(10, 0, 0, 0) : new Thickness(0, 10, 0, 0);
+        }
+        Arrange(ActualWidth);
+        stack.SizeChanged += (_, e) => Arrange(e.NewSize.Width);
+        stack.Children.Add(columns);
 
         return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
@@ -123,7 +144,7 @@ public sealed partial class RouterWindow
     bool CanRestartEngine()
     {
         if (owned != null) return true;
-        Ui.Notice(this, "Engine started separately", "This engine was not started by this window, so it cannot be restarted from here. Close that engine, then open Visionary Router again.", "Warn");
+        Ui.Notice(this, "Engine started separately", "This engine was not started by this window, so it cannot be restarted from here. Close that engine, then open RouteDeck again.", "Warn");
         return false;
     }
 

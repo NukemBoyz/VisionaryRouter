@@ -31,7 +31,7 @@
   <Applications>
     <Application Id="VisionaryRouter" Executable="VisionaryRouter.Desktop.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="{{DisplayName}}"
+        DisplayName="{{TileName}}"
         Description="Routes Visionary AV-over-IP encoders to one or more decoders on the local network."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"

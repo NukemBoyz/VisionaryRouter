@@ -118,16 +118,28 @@ static class Ui
         return text;
     }
 
-    /// <summary>A few side-by-side choices. <paramref name="changed"/> fires on a user click only.</summary>
-    public static (FrameworkElement Element, RadioButton[] Options) Segments(string[] labels, int selected, Action<int> changed)
+    /// <summary>The app's icon, for the top bar and the welcome page.</summary>
+    public static Image AppIcon(double size)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        using var file = Application.GetResourceStream(new Uri("/VisionaryRouter.Desktop;component/app.ico", UriKind.Relative)).Stream;
+        var frames = System.Windows.Media.Imaging.BitmapDecoder.Create(file, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames;
+        var icon = new Image { Source = frames.OrderBy(f => f.PixelWidth).FirstOrDefault(f => f.PixelWidth >= size * 2) ?? frames.MaxBy(f => f.PixelWidth), Width = size, Height = size };
+        RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
+        return icon;
+    }
+
+    /// <summary>A few side-by-side choices. <paramref name="changed"/> fires on a user click only.</summary>
+    /// <param name="stretch">Share the whole width equally instead of fitting the labels.</param>
+    public static (FrameworkElement Element, RadioButton[] Options) Segments(string[] labels, int selected, Action<int> changed, bool stretch = false)
+    {
+        Panel row = stretch ? new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 } : new StackPanel { Orientation = Orientation.Horizontal };
         var group = Guid.NewGuid().ToString("N");
         var options = new RadioButton[labels.Length];
         for (var i = 0; i < labels.Length; i++)
         {
             var index = i;
             var option = new RadioButton { Content = labels[i], Style = S("Segment"), GroupName = group, IsChecked = i == selected };
+            if (stretch) option.Padding = new Thickness(0);
             option.Click += (_, _) => changed(index);
             options[i] = option;
             row.Children.Add(option);
@@ -135,7 +147,7 @@ static class Ui
         var frame = new Border
         {
             Background = B("Bg"), BorderBrush = B("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
-            Padding = new Thickness(2), Child = row, HorizontalAlignment = HorizontalAlignment.Left
+            Padding = new Thickness(2), Child = row, HorizontalAlignment = stretch ? HorizontalAlignment.Stretch : HorizontalAlignment.Left
         };
         return (frame, options);
     }
@@ -144,11 +156,11 @@ static class Ui
     public static void AddLight(RadioButton option, string brush, string meaning, bool live)
     {
         var label = (string)option.Content;
-        // The negative margin puts the light in the button's own padding, so all three inputs still fit in the smallest window.
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-6, 0, -6, 0) };
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        var compact = option.FontSize < 12;
         row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
         // The ring keeps the light visible against the blue of the selected segment.
-        row.Children.Add(new Ellipse { Width = 9, Height = 9, Fill = live ? B(brush) : Brushes.Transparent, Stroke = B(live ? "Bg" : brush), StrokeThickness = live ? 1 : 2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 1, 0, 0) });
+        row.Children.Add(new Ellipse { Width = compact ? 8 : 9, Height = compact ? 8 : 9, Fill = live ? B(brush) : Brushes.Transparent, Stroke = B(live ? "Bg" : brush), StrokeThickness = live ? 1 : 2, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(compact ? 3 : 5, 1, 0, 0) });
         option.Content = row;
         option.ToolTip = $"{label}: {meaning}";
         System.Windows.Automation.AutomationProperties.SetName(option, $"{label}, {meaning}");
@@ -187,24 +199,25 @@ static class Ui
     /// Two separate signs: the source's colour over the whole card means it is part of a route
     /// that is up, and a white outline with a tick means it is picked for the next one.
     /// </remarks>
-    public static Button DeviceTile(Device device, bool selected, bool routed, Action click, UIElement? extra = null)
+    /// <param name="roomy">Larger, for a system small enough that its cards would look lost in the window.</param>
+    public static Button DeviceTile(Device device, bool selected, bool routed, bool roomy, Action click, UIElement? extra = null)
     {
         var encoder = device.IsEncoder;
         var colour = SourceColour(encoder ? device.ColorIndex : device.RoutedSourceColorIndex);
-        var body = new StackPanel { Margin = new Thickness(9, 6, 8, 7) };
+        var body = new StackPanel { Margin = roomy ? new Thickness(13, 12, 12, 13) : new Thickness(9, 6, 8, 7) };
 
         var top = new DockPanel();
         if (selected)
         {
-            var badge = CheckBadge(16);
+            var badge = CheckBadge(roomy ? 19 : 16);
             badge.Margin = new Thickness(6, 0, 0, 0);
             DockPanel.SetDock(badge, Dock.Right);
             top.Children.Add(badge);
         }
         if (!device.IsOnline || device.HasNoSignal)
         {
-            var word = device.HasNoSignal ? Text("No signal", 11, "Warn")
-                : Text(string.IsNullOrEmpty(device.OnlineState) ? "Unknown" : device.OnlineState, 11, device.IsOffline ? "Bad" : "Faint");
+            var word = device.HasNoSignal ? Text("No signal", roomy ? 12 : 11, "Warn")
+                : Text(string.IsNullOrEmpty(device.OnlineState) ? "Unknown" : device.OnlineState, roomy ? 12 : 11, device.IsOffline ? "Bad" : "Faint");
             word.VerticalAlignment = VerticalAlignment.Center;
             word.Margin = new Thickness(6, 0, 0, 0);
             DockPanel.SetDock(word, Dock.Right);
@@ -213,7 +226,7 @@ static class Ui
         var dot = new Ellipse { Width = 7, Height = 7, Fill = StateBrush(device), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 6, 0) };
         DockPanel.SetDock(dot, Dock.Left);
         top.Children.Add(dot);
-        var name = Text(device.Name, 13, bold: true);
+        var name = Text(device.Name, roomy ? 15.5 : 13, bold: true);
         name.TextWrapping = TextWrapping.NoWrap;
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         if (device.IsOffline) name.Opacity = 0.75;
@@ -223,11 +236,11 @@ static class Ui
         if (!encoder)
         {
             var (text, known) = Showing(device);
-            var showing = new DockPanel { Margin = new Thickness(0, 3, 0, 0) };
+            var showing = new DockPanel { Margin = new Thickness(0, roomy ? 8 : 3, 0, 0) };
             var swatch = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(2), Background = SourceColour(device.RoutedSourceColorIndex), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 6, 0) };
             DockPanel.SetDock(swatch, Dock.Left);
             showing.Children.Add(swatch);
-            var label = Text(text, 11.5, known ? "Muted" : "Faint");
+            var label = Text(text, roomy ? 13 : 11.5, known ? "Muted" : "Faint");
             label.TextWrapping = TextWrapping.NoWrap;
             label.TextTrimming = TextTrimming.CharacterEllipsis;
             showing.Children.Add(label);

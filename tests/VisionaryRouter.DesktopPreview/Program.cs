@@ -141,6 +141,18 @@ static class Preview
         Capture(empty, "18-devices-first-run");
         empty.Close();
 
+        // A small system, like most: larger cards and no search box.
+        var small = new RouterWindow(new FakeEngine { Small = true });
+        await Show(small);
+        Capture(small, "22-route-small-system");
+        small.Width = 1366; small.Height = 768;
+        await Settle();
+        Capture(small, "23-route-small-system-large");
+        await small.Navigate("settings");
+        await Settle();
+        Capture(small, "24-settings-wide");
+        small.Close();
+
         // Engine unreachable.
         var down = new RouterWindow(new FakeEngine { Down = true });
         await Show(down);
@@ -223,6 +235,8 @@ static class Preview
 sealed class FakeEngine : HttpMessageHandler
 {
     public bool Empty, Down;
+    /// <summary>Two sources and two destinations.</summary>
+    public bool Small;
     /// <summary>The second source has no video signal, and routing it says so.</summary>
     public bool NoSignal;
     /// <summary>When set, every call without this administrator password is refused, as the real engine does.</summary>
@@ -323,7 +337,7 @@ sealed class FakeEngine : HttpMessageHandler
         if (Down) throw new HttpRequestException("No connection could be made because the target machine actively refused it.");
         if (Password != null && request.Headers.Authorization?.Parameter != Convert.ToBase64String(Encoding.UTF8.GetBytes("admin:" + Password)))
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("Authentication required") });
-        var devices = Empty ? [] : Store ? StoreDevices : NoSignal ? NoSignalDevices : Devices;
+        var devices = Empty ? [] : Store ? StoreDevices : NoSignal ? NoSignalDevices : Small ? [Devices[0], Devices[1], Devices[3], Devices[5]] : Devices;
         object body = Remember(request) ?? request.RequestUri!.AbsolutePath switch
         {
             "/api/devices" => devices,

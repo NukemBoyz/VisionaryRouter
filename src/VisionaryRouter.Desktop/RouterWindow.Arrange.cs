@@ -70,7 +70,7 @@ public sealed partial class RouterWindow
         if (drag is not { } d) return;
         var cards = d.Panel.Children;
         var from = cards.IndexOf(d.Item);
-        var to = Enumerable.Range(0, cards.Count).Where(i => i != from && Passed(d, from, i, at)).DefaultIfEmpty(from).First();
+        var to = Enumerable.Range(0, cards.Count).Where(i => i != from && cards[i] is Button { Tag: Guid } && Passed(d, from, i, at)).DefaultIfEmpty(from).First();
         if (to != from)
         {
             // Move the others past the dragged card. Taking that one out would lose the mouse.

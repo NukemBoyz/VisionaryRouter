@@ -70,7 +70,7 @@ static class PresetChecks
         bool Shows(Device screen, Device from) => Devices().Single(d => d.Id == screen.Id).CurrentEncoderIp == from.IpAddress;
 
         Check(ButtonNamed(window, "Deck mode") == null, "there is no Deck mode");
-        if (!real) Check(TextOf(bar).Contains("No presets yet"), "with no presets the Route page says how to make one");
+        if (!real) Check(TextOf(bar).Contains("A preset is a one-click button"), "with no presets the Route page says how to make one");
 
         // From what is picked on the Route page, without typing a name.
         Preview.Set(window, "source", (Guid?)sources[0].Id);
@@ -84,7 +84,7 @@ static class PresetChecks
             Click(ButtonNamed(dialog, "Save")!);
             await Until(() => !dialog.IsVisible);
         };
-        Click(ButtonNamed(window, "New preset")!);
+        Click(ButtonNamed(window, "+ New preset")!);
         var first = $"{sources[0].Name} to {screens[0].Name}, {screens[1].Name}";
         Check(await Until(() => Quick(first) != null), "saving adds a button, named after its devices");
         Click(ButtonNamed(window, "Clear")!);
@@ -103,7 +103,7 @@ static class PresetChecks
             Click(ButtonNamed(dialog, "Save")!);
             await Until(() => !dialog.IsVisible);
         };
-        Click(ButtonNamed(window, "New preset")!);
+        Click(ButtonNamed(window, "+ New preset")!);
         Check(await Until(() => Quick("Second") is { IsEnabled: true }), "a preset can also be made with nothing picked");
 
         // Pressing them.
@@ -120,12 +120,12 @@ static class PresetChecks
             Click(ButtonNamed(dialog, "Save")!);
             await Until(() => !dialog.IsVisible);
         };
-        Click(ButtonNamed(window, "New preset")!);
+        Click(ButtonNamed(window, "+ New preset")!);
         Check(await Until(() => Quick("Twin") != null && SaysLive(first) && !SaysLive("Twin")), "only the preset that was pressed is marked, not another with the same routes");
         Preview.Capture(window, "16-presets-on-route");
 
         // Dragging, with the same steps the mouse handlers take.
-        string Order() => string.Join(", ", bar.Children.OfType<Button>().Select(b => AutomationProperties.GetName(b)["Preset ".Length..].Split(':')[0]).Where(n => n == first || n is "Second" or "Twin"));
+        string Order() => string.Join(", ", bar.Children.OfType<Button>().Where(b => b.Tag is Guid).Select(b => AutomationProperties.GetName(b)["Preset ".Length..].Split(':')[0]).Where(n => n == first || n is "Second" or "Twin"));
         Check(Order() == $"{first}, Second, Twin", "presets start in the order they were made");
         Point Middle(Button card, Panel panel, double across = 0.5) => card.TranslatePoint(new Point(card.ActualWidth * across, card.ActualHeight / 2), panel);
         Func<List<Guid>, Task> savePresets = order => (Task)window.GetType().GetMethod("SavePresetOrder", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(window, [order])!;

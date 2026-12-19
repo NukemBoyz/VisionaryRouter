@@ -1,6 +1,6 @@
 # Privacy policy
 
-Visionary Router does not collect, send or sell any personal information. It has no accounts,
+RouteDeck (called Visionary Router before version 1.2.0) does not collect, send or sell any personal information. It has no accounts,
 no advertising, no analytics and no crash reporting.
 
 ## What the app stores, and where

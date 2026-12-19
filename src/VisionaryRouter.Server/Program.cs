@@ -706,7 +706,7 @@ app.MapPost("/api/network/settings", (NetworkSettingsRequest request, DeviceStor
         webPort = requestedPort,
         localhost = $"http://localhost:{requestedPort}",
         urls,
-        message = "Settings saved. Restart Visionary Router to apply the Web UI port and listening interfaces."
+        message = "Settings saved. Restart RouteDeck to apply the Web UI port and listening interfaces."
     });
 });
 

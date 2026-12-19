@@ -35,6 +35,12 @@ public sealed partial class RouterWindow : Window
 
     // Route page.
     readonly FrameworkElement routePage;
+    FrameworkElement routing = null!, welcome = null!;
+    TextBox welcomeSubnet = null!;
+    readonly DockPanel finder = new();
+
+    /// <summary>The Route page's size, which decides how large its cards can be.</summary>
+    Size routeSize;
     readonly StackPanel sources = new() { Margin = new Thickness(0, 0, 6, 0) };
     readonly WrapPanel destinations = new();
     readonly ScrollViewer destinationScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
@@ -58,7 +64,7 @@ public sealed partial class RouterWindow : Window
         this.handler = handler;
         http = NewClient(null);
         Ui.Prepare(this);
-        Title = "Visionary Router";
+        Title = "RouteDeck";
         Width = 980; Height = 640; MinWidth = 620; MinHeight = 420;
 
         var root = new DockPanel();
@@ -105,7 +111,12 @@ public sealed partial class RouterWindow : Window
     {
         var layout = new DockPanel { LastChildFill = true };
 
-        var title = Ui.Text("Visionary Router", 14, bold: true);
+        var icon = Ui.AppIcon(20);
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        icon.Margin = new Thickness(0, 0, 8, 0);
+        DockPanel.SetDock(icon, Dock.Left);
+        layout.Children.Add(icon);
+        var title = Ui.Text("RouteDeck", 14, bold: true);
         SizeChanged += (_, e) => title.Visibility = e.NewSize.Width < 780 ? Visibility.Collapsed : Visibility.Visible;
         title.VerticalAlignment = VerticalAlignment.Center;
         title.Margin = new Thickness(0, 0, 14, 0);

@@ -1,4 +1,6 @@
-<h1><img src="docs/images/icon.png" width="56" align="top" alt=""> Visionary Router</h1>
+<h1><img src="docs/images/icon.png" width="56" align="top" alt=""> RouteDeck</h1>
+
+*Called Visionary Router before version 1.2.0.*
 
 A Windows desktop control panel for routing Visionary AV-over-IP encoders to one or more decoders. Pick a source, pick the screens, press **Route**.
 
@@ -6,7 +8,7 @@ A Windows desktop control panel for routing Visionary AV-over-IP encoders to one
 
 **[Download the installer (Setup.exe)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.3/VisionaryRouter-Setup-win-x64-unsigned.exe)** · **[Download the portable version (.zip)](https://github.com/NukemBoyz/VisionaryRouter/releases/download/v1.2.0-beta.3/VisionaryRouter-Windows-x64.zip)** · [All releases](https://github.com/NukemBoyz/VisionaryRouter/releases)
 
-> **Preview.** The downloads are 1.2.0-beta.3. This page describes 1.2.0-beta.5, which is in the source but not released yet: one-click presets, input lights, **Check inputs** and arranging cards by dragging are new since the download, and Deck mode and groups are gone. Both are unsigned, so Windows may warn about them or block them. See [Preview validation](#preview-validation).
+> **Preview.** The downloads are 1.2.0-beta.3. They still carry the old name. This page describes 1.2.0, which is in the source but not released yet: one-click presets, input lights, **Check inputs** and arranging cards by dragging are new since the download, and Deck mode and groups are gone. Both are unsigned, so Windows may warn about them or block them. See [Preview validation](#preview-validation).
 
 The screenshots on this page use example devices.
 
@@ -70,9 +72,9 @@ Select a row to work on that device:
 | **Edit** | Change the name, IP address, type or port, or hide the device from the Route page |
 | **Test connection** | Ask the device to answer, and show its model and firmware |
 | **Identify** | Ask the device to show which unit it is |
-| **Move up / Move down** | Change the order the device appears in |
+| **↑ ↓** | Change the order the device appears in |
 | **Stop video** | Clear the route on one decoder |
-| **Open its web page** | Open the device's own page in a browser, for its settings. It asks for the device's own password |
+| **Web page** | Open the device's own page in a browser, for its settings. It asks for the device's own password |
 | **Remove** | Remove the device from this app. The device itself is not changed |
 
 ### Which devices work
@@ -181,7 +183,7 @@ dotnet run --project tests/VisionaryRouter.DesktopPreview -c Release -- --store 
 
 The application icon is drawn in code by `DesktopPreview --icon` (see `Icon.cs`). To change it, edit that drawing, run the command, and copy `app.ico` to `src/VisionaryRouter.Desktop/app.ico` and `icon-256.png` to `docs/images/icon.png`.
 
-The product version is set once, in `Directory.Build.props` (currently 1.2.0-beta.5).
+The product version is set once, in `Directory.Build.props` (currently 1.2.0).
 
 The desktop UI is built in code: `Theme.xaml` holds the colours and control styles, `Ui.cs` the shared elements and dialogs, `RouterWindow.cs` the shell, `RouterWindow.Engine.cs` the connection to the routing engine, one `RouterWindow.<Page>.cs` per page (Route, Devices, Presets, Settings).
 

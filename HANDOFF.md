@@ -626,3 +626,17 @@ At the end of each meaningful work session:
   Saved on release, undone with Esc. Replaces the earlier drag and drop.
 - 148 engine tests, 15 desktop checks, 18 sign-in checks and the preset checks pass; the preset and reset checks also
   pass on the packaged engine. The drag steps are tested; a drag with a real mouse is not.
+
+### 2026-12-19 — RouteDeck 1.2.0: new name, UI pass, Store preparation
+
+- The owner chose the name RouteDeck for the Microsoft Store; see `docs/MICROSOFT-STORE.md`. Everything people see in the
+  desktop app and its installer has it. Files, folders, the mutexes, the data folder, the repository and the older
+  server packages keep VisionaryRouter. An update stays in its old folder, and its shortcuts take the new name.
+- UI: input names and lights share the card's width; cards are larger whenever all of them fit; search appears above 8
+  devices; New preset sits after the presets; an empty system opens on a panel that scans the network; device actions
+  are grouped and the scan is one row; presets are drawn as rows; Settings uses two columns when there is room.
+- `scripts/package-msix.ps1` builds. The owner chose not to test the package as an installed app before submitting.
+- The Store page is called AV over IP RouteDeck, the app and Start menu RouteDeck. Both names are reserved in Partner Center
+  for one product (Store ID 9NJD7RZB8XMF), to be submitted by about 2027-03-19. Nothing has been submitted.
+- 148 engine tests, 15 desktop checks, 18 sign-in checks and the preset and reset checks pass, the last two also on the
+  packaged engine. The app was also started and closed from the unpacked Store package, not as an installed one.

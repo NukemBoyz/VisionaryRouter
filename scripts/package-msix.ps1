@@ -18,7 +18,10 @@ param(
     [string]$IdentityName = 'Placeholder.VisionaryRouter',
     [string]$Publisher = 'CN=Placeholder',
     [string]$PublisherDisplayName = 'Placeholder publisher',
-    [string]$DisplayName = 'Visionary Router',
+    # The name on the Store page. It must be one of the names reserved in Partner Center, and so must TileName.
+    [string]$DisplayName = 'AV over IP RouteDeck',
+    # The name in the Start menu, where space is tight.
+    [string]$TileName = 'RouteDeck',
     # Four numbers ending in .0. Leave empty to derive it from Directory.Build.props (see below).
     [string]$Version = '',
     [string]$Output = "$PSScriptRoot\..\artifacts\msix"
@@ -63,7 +66,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Drawing the logo images failed' }
 Move-Item "$pri\store-icon-300.png" $Output -Force
 
 $manifest = Get-Content "$root\packaging\msix\AppxManifest.xml" -Raw -Encoding UTF8
-$values = [ordered]@{ IdentityName = $IdentityName; Publisher = $Publisher; PublisherDisplayName = $PublisherDisplayName; DisplayName = $DisplayName; Version = $Version }
+$values = [ordered]@{ IdentityName = $IdentityName; Publisher = $Publisher; PublisherDisplayName = $PublisherDisplayName; DisplayName = $DisplayName; TileName = $TileName; Version = $Version }
 foreach ($key in $values.Keys) { $manifest = $manifest.Replace("{{$key}}", [Security.SecurityElement]::Escape($values[$key])) }
 if ($manifest -match "\{\{") { throw "The manifest still has an unfilled {{value}}." }
 Set-Content "$pri\AppxManifest.xml" $manifest -Encoding utf8

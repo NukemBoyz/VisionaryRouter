@@ -56,7 +56,7 @@ public sealed class BasicAuthenticationMiddleware
         }
 
         context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-        context.Response.Headers.WWWAuthenticate = "Basic realm=\"Visionary Router\", charset=\"UTF-8\"";
+        context.Response.Headers.WWWAuthenticate = "Basic realm=\"RouteDeck\", charset=\"UTF-8\"";
         await context.Response.WriteAsync("Authentication required");
     }
 

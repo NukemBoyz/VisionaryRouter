@@ -734,7 +734,7 @@ async function refreshNetworkSettings() {
                 `after restart: ${settings.webPort}.`;
         } else if (settings.portAutomaticallySelected) {
             el.networkAccessStatus.textContent =
-                `The requested port was busy, so Visionary Router moved to ${settings.activeWebPort}. ` +
+                `The requested port was busy, so RouteDeck moved to ${settings.activeWebPort}. ` +
                 `${settings.note}`;
         } else {
             el.networkAccessStatus.textContent = `Local access: ${settings.localhost}. ${settings.note}`;
@@ -929,6 +929,6 @@ el.addForm.addEventListener('submit', async event => {
 document.getElementById('refresh-status').addEventListener('click', refreshStatus);
 document.getElementById('clear-log').addEventListener('click', () => el.log.replaceChildren());
 
-log('Visionary Router UI ready');
+log('RouteDeck UI ready');
 loadRoutingTools();
 connect();

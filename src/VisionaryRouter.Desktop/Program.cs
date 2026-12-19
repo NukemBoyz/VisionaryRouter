@@ -16,7 +16,7 @@ public static class Program
         Ui.EnsureTheme();
         if (!first)
         {
-            Ui.Notice(null, "Already open", "Visionary Router is already running on this PC. Look for it on the taskbar.");
+            Ui.Notice(null, "Already open", "RouteDeck is already running on this PC. Look for it on the taskbar.");
             return;
         }
         // The default waits for every window object, even one that was never shown, and so could leave
